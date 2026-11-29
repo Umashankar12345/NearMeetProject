@@ -51,13 +51,15 @@ service cloud.firestore {
           && request.resource.data.attendees_count == request.resource.data.attendees.size()
           && ((after.difference(before) == me && before.difference(after).size() == 0)
               || (before.difference(after) == me && after.difference(before).size() == 0))
-          && hypeMovedBy(-2, 3);
+          && hypeMovedBy(-3, 3);
       }
 
-      // Posting a comment bumps hype by exactly one point.
+      // Posting a comment bumps hype by one point (zero once it's at the 100 cap).
       function isCommentBump() {
         return changed().hasOnly(['hype_index']) && hypeMovedBy(1, 1);
       }
+
+      // Hype is earned only from engagement: +3 per RSVP, +1 per comment, clamped to 0..100.
 
       // Hosts may edit their event's details, but not counters, attendees or ownership.
       function isHostEdit() {
@@ -75,8 +77,7 @@ service cloud.firestore {
         && validContent(request.resource.data)
         && request.resource.data.attendees == []
         && request.resource.data.attendees_count == 0
-        && request.resource.data.hype_index == 75
-        && request.resource.data.trending_badge == 'None';
+        && request.resource.data.hype_index == 0;
 
       allow update: if signedIn() && (isRsvpToggle() || isCommentBump() || isHostEdit());
 

@@ -205,11 +205,10 @@ fun NearMeetTopBar(
     currentLocation: String,
     userName: String = "",
     onLocationClick: () -> Unit = {},
-    onNotificationClick: () -> Unit = {},
     onProfileClick: () -> Unit = {}
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+        color = MaterialTheme.colorScheme.surface,
         shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -269,26 +268,11 @@ fun NearMeetTopBar(
                 }
             }
 
-            // Action Icons (Notifications + Avatar)
+            // Avatar → Profile (a notifications bell comes back with push notifications)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onNotificationClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Outlined.Notifications,
-                        contentDescription = "Notifications",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
                 Avatar(
                     name = userName,
                     size = 34.dp,
@@ -408,7 +392,8 @@ fun NearMeetEventCard(
 ) {
     Card(
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
+        // Opaque: a translucent container lets the elevation shadow show through as a grey frame.
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = modifier
             .fillMaxWidth()
@@ -431,12 +416,11 @@ fun NearMeetEventCard(
             ) {
                 EventCoverImage(event = event, modifier = Modifier.fillMaxSize())
 
-                // Top Left: Hype status badge
-                val badge = event.trending_badge ?: "Trending"
-                if (badge != "None") {
+                // Top Left: real RSVP count, once anyone is going
+                if (event.attendees_count > 0) {
                     HypeBadge(
-                        text = badge,
-                        badgeType = badge,
+                        text = "${event.attendees_count} going",
+                        badgeType = "Hyped",
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(10.dp)

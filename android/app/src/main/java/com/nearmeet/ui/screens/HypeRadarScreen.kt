@@ -83,7 +83,7 @@ fun HypeRadarScreen(
                         Icon(Icons.Default.Sensors, contentDescription = null, tint = ElectricIndigoDark, modifier = Modifier.size(24.dp))
                     }
                     Text(
-                        text = "Meetups within 10 km, ranked by RSVPs and comments. Every RSVP adds 3 hype points and every comment adds 1.",
+                        text = "Meetups within 10 km, ranked by real engagement: each RSVP adds 3 hype points and each comment adds 1 (max 100).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -143,7 +143,7 @@ fun HypeRadarScreen(
 private fun LeaderCard(event: Event, tab: String, onClick: () -> Unit) {
     Card(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -214,7 +214,6 @@ private fun RankRow(rank: Int, event: Event, onClick: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         shape = RoundedCornerShape(16.dp),
-        shadowElevation = 1.dp,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -259,7 +258,7 @@ private fun RankRow(rank: Int, event: Event, onClick: () -> Unit) {
             }
 
             Column(horizontalAlignment = Alignment.End) {
-                Text("${event.hype_index}% Hype", style = MaterialTheme.typography.labelMedium, color = CoralSunset, fontWeight = FontWeight.ExtraBold)
+                Text("${event.hype_index} hype", style = MaterialTheme.typography.labelMedium, color = CoralSunset, fontWeight = FontWeight.ExtraBold)
                 Text("${event.attendees_count} going", style = MaterialTheme.typography.bodySmall, color = OutlineLight)
             }
         }

@@ -15,7 +15,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -255,7 +257,9 @@ private fun StatTile(label: String, value: Int, caption: String, modifier: Modif
 
 @Composable
 private fun RenameDialog(current: String, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
-    var name by remember { mutableStateOf(current) }
+    // TextFieldValue so the cursor starts at the end of the current name, not before it.
+    var field by remember { mutableStateOf(TextFieldValue(current, TextRange(current.length))) }
+    val name = field.text
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -266,8 +270,8 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onSaved: (Strin
         title = { Text("Your name") },
         text = {
             OutlinedTextField(
-                value = name,
-                onValueChange = { name = it.take(60) },
+                value = field,
+                onValueChange = { if (it.text.length <= 60) field = it },
                 singleLine = true,
                 isError = error != null,
                 supportingText = { Text(error ?: "Shown on meetups you host and comments you post") },

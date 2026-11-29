@@ -97,7 +97,7 @@ fun LiveRadarMapScreen(
             }
             if (userLocation != null) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                    color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(9999.dp),
                     shadowElevation = 4.dp
                 ) {
@@ -214,7 +214,7 @@ private fun SelectedEventSheet(event: Event, onOpen: () -> Unit, onClose: () -> 
                 text = listOfNotNull(
                     event.venue_name,
                     "${event.attendees_count} going",
-                    "${event.hype_index}% hype"
+                    "${event.hype_index} hype"
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

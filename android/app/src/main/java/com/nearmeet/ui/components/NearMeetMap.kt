@@ -108,6 +108,14 @@ private fun rememberLoadedMap(mapView: MapView, onReady: (MapLibreMap, Style) ->
 
 private fun addUserLayer(style: Style) {
     style.addSource(GeoJsonSource(ME_SOURCE))
+    // Soft halo so "you" can't be mistaken for an indigo meetup pin.
+    style.addLayer(
+        CircleLayer("$ME_LAYER-halo", ME_SOURCE).withProperties(
+            PropertyFactory.circleRadius(18f),
+            PropertyFactory.circleColor(android.graphics.Color.parseColor("#2563EB")),
+            PropertyFactory.circleOpacity(0.18f),
+        )
+    )
     style.addLayer(
         CircleLayer(ME_LAYER, ME_SOURCE).withProperties(
             PropertyFactory.circleRadius(7f),
@@ -175,6 +183,8 @@ fun EventMap(
                 setAttributionMargins(0, top, 8.dp.roundToPx(), 0)
             }
         }
+        // "You" goes underneath, so a meetup right where you stand stays tappable.
+        addUserLayer(style)
         style.addSource(GeoJsonSource(EVENTS_SOURCE))
         style.addLayer(
             CircleLayer(EVENTS_LAYER, EVENTS_SOURCE).withProperties(
@@ -192,7 +202,6 @@ fun EventMap(
                 PropertyFactory.circleStrokeWidth(2.5f),
             )
         )
-        addUserLayer(style)
 
         if (interactive) {
             map.addOnMapClickListener { point ->
@@ -260,15 +269,24 @@ fun LocationPickerMap(
     userLocation: LatLng?,
     onCenterChanged: (LatLng) -> Unit,
     modifier: Modifier = Modifier,
+    attributionTopInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val mapView = rememberMapView()
     val latestOnCenter by rememberUpdatedState(onCenterChanged)
+    val density = LocalDensity.current
 
     val loaded = rememberLoadedMap(mapView) { map, style ->
         map.uiSettings.apply {
             isRotateGesturesEnabled = false
             isTiltGesturesEnabled = false
             isCompassEnabled = false
+            // The picker has a header on top and a sheet at the bottom; keep the credit visible below the header.
+            with(density) {
+                setLogoGravity(Gravity.TOP or Gravity.START)
+                setLogoMargins(12.dp.roundToPx(), attributionTopInset.roundToPx(), 0, 0)
+                setAttributionGravity(Gravity.TOP or Gravity.END)
+                setAttributionMargins(0, attributionTopInset.roundToPx(), 8.dp.roundToPx(), 0)
+            }
         }
         val start = initial ?: userLocation
         map.cameraPosition = CameraPosition.Builder()

@@ -52,6 +52,7 @@ fun EventDetailsRsvpScreen(
     var rsvpKnown by remember { mutableStateOf(false) }
     var rsvpInFlight by remember { mutableStateOf(false) }
     var goingCount by remember { mutableStateOf(event.attendees_count) }
+    var live by remember { mutableStateOf(event) }
     var comments by remember { mutableStateOf<List<Comment>>(emptyList()) }
     var commentsLoading by remember { mutableStateOf(true) }
     var commentsError by remember { mutableStateOf<String?>(null) }
@@ -79,6 +80,13 @@ fun EventDetailsRsvpScreen(
     }
 
     LaunchedEffect(event._id) {
+        // The event passed in may be a stale list copy; fetch current counts and photo version.
+        launch {
+            runCatching { FirebaseRepository.getEvent(event._id) }.onSuccess { fresh ->
+                live = fresh.copy(distance_m = event.distance_m)
+                goingCount = fresh.attendees_count
+            }
+        }
         launch {
             try {
                 isRsvped = FirebaseRepository.isRsvped(event._id)
@@ -172,7 +180,7 @@ fun EventDetailsRsvpScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 2.dp
             ) {
                 Row(
@@ -230,8 +238,8 @@ fun EventDetailsRsvpScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = event.price ?: "Free",
-                            style = MaterialTheme.typography.headlineSmall,
+                            text = if (goingCount == 0) "Be the first to go" else "$goingCount going",
+                            style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -284,7 +292,7 @@ fun EventDetailsRsvpScreen(
                         .height(260.dp)
                         .background(Brush.linearGradient(listOf(ElectricIndigoDark, CoralSunsetDark, SurfaceDark)))
                 ) {
-                    EventCoverImage(event = event, modifier = Modifier.fillMaxSize())
+                    EventCoverImage(event = live, modifier = Modifier.fillMaxSize())
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -324,7 +332,7 @@ fun EventDetailsRsvpScreen(
                             .padding(14.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        HypeBadge(text = "${event.hype_index}% Hype", badgeType = "Hyped")
+                        if (live.hype_index > 0) HypeBadge(text = "${live.hype_index} hype", badgeType = "Hyped")
                         event.distance_m?.let { meters ->
                             HeroPill(icon = Icons.Default.Place, text = DistanceUtils.format(meters))
                         }

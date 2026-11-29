@@ -13,15 +13,14 @@ data class Event(
     // Nullable because the creator may have been deleted.
     val created_by: UserData?,
     val tags: List<String>? = null,
-    val trending_badge: String? = "None",
     /** Cover photo bytes live in `event_images/{id}`; [imageVersion] changes whenever the photo does. */
     val hasImage: Boolean = false,
     val imageVersion: Long = 0,
     val venue_name: String? = null,
     val address: String? = null,
     val attendees_count: Int = 0,
+    /** Engagement score 0..100 (+3 per RSVP, +1 per comment). */
     val hype_index: Int = 0,
-    val price: String? = "Free",
     /** Distance from the user in metres, filled in by the nearby query. */
     val distance_m: Double? = null,
 ) {
@@ -67,7 +66,6 @@ data class EventCreateRequest(
     val tags: List<String> = emptyList(),
     val venue_name: String? = null,
     val address: String? = null,
-    val price: String = "Free",
 )
 
 data class Comment(

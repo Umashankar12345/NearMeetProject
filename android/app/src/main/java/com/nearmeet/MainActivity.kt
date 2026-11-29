@@ -83,23 +83,6 @@ class AppState : ViewModel() {
         }
     }
 
-    /** Debug builds only: fills an empty database with sample meetups around the user. */
-    fun seedDemoEvents(onDone: (String) -> Unit) {
-        val loc = userLocation ?: return
-        viewModelScope.launch {
-            val msg = try {
-                val n = FirebaseRepository.seedDemoEvents(loc.latitude, loc.longitude)
-                loadEvents()
-                "Added $n demo meetups near you."
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ErrorUtils.fromException(e)
-            }
-            onDone(msg)
-        }
-    }
-
     fun clearSession() {
         loadJob?.cancel()
         selectedEvent = null
@@ -240,7 +223,12 @@ fun NearMeetApp() {
     }
 
     BackHandler(enabled = route == Route.Signup) { route = Route.Login }
-    BackHandler(enabled = route == Route.EventDetail || route == Route.CreateMeetup) { route = Route.Main }
+    BackHandler(enabled = route == Route.CreateMeetup) { route = Route.Main }
+    // Same as the on-screen back arrow: reload so RSVP / comment changes show in the lists.
+    BackHandler(enabled = route == Route.EventDetail) {
+        route = Route.Main
+        appState.loadEvents()
+    }
     BackHandler(enabled = route == Route.EditMeetup) { route = Route.EventDetail }
 
     val needsEvent = route == Route.EventDetail || route == Route.EditMeetup
@@ -312,7 +300,6 @@ fun NearMeetApp() {
                                 currentLocation = appState.locationName,
                                 userName = FirebaseRepository.currentUserName,
                                 onLocationClick = { enableLocation() },
-                                onNotificationClick = { showMessage("No notifications yet.") },
                                 onProfileClick = { appState.activeTab = "profile" }
                             )
                         },
@@ -364,9 +351,7 @@ fun NearMeetApp() {
                                     locationStatus = appState.locationStatus,
                                     onRetry = appState::loadEvents,
                                     onEnableLocation = { enableLocation() },
-                                    onSeedDemo = if (BuildConfig.DEBUG) {
-                                        { appState.seedDemoEvents(::showMessage) }
-                                    } else null,
+                                    onCreateClick = { route = Route.CreateMeetup },
                                     onNavigateToDetail = ::openEvent
                                 )
                             }

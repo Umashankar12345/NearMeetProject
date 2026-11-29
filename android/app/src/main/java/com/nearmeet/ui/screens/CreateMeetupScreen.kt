@@ -168,7 +168,6 @@ fun CreateMeetupScreen(
             venue_name = venueName.trim().ifBlank { null },
             address = (if (pickedSpot != null) pickedName else locationName)
                 ?.takeIf { it.isNotBlank() && !it.startsWith("Locating") && !it.startsWith("Location") },
-            price = existing?.price ?: "Free",
         )
         coroutineScope.launch {
             isPublishing = true
@@ -202,7 +201,7 @@ fun CreateMeetupScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f), shadowElevation = 2.dp) {
+            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -402,21 +401,7 @@ fun CreateMeetupScreen(
 
             // Description
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SectionLabel("Description")
-                    // Placeholder text from a template. TODO(phase 3): call the AI server instead.
-                    TextButton(onClick = {
-                        description = suggestDescription(title, selectedCategories, venueName.ifBlank { locationName })
-                    }) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Suggest", fontWeight = FontWeight.Bold)
-                    }
-                }
+                SectionLabel("Description")
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it.take(DESC_MAX) },
@@ -592,6 +577,7 @@ private fun MapPickerDialog(
                     initial = initial,
                     userLocation = userLocation,
                     onCenterChanged = { center = it },
+                    attributionTopInset = 110.dp,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -772,12 +758,3 @@ private fun combineLocal(utcDay: Long, hour: Int, minute: Int): Long {
 }
 
 private fun utcDayToLocalLabel(utcDay: Long): String = DateUtils.fullDate(Date(combineLocal(utcDay, 12, 0)))
-
-private fun suggestDescription(title: String, categories: List<String>, place: String): String {
-    val what = title.trim().ifBlank { "a relaxed get-together" }
-    val vibe = if (categories.isEmpty()) "good company" else categories.joinToString(" and ") { it.lowercase() }
-    val where = place.takeIf { it.isNotBlank() && !it.startsWith("Locating") && !it.startsWith("Location") }
-        ?.let { " near $it" } ?: ""
-    return "Join us for $what$where! Expect $vibe, friendly faces and an easy-going atmosphere. " +
-        "Everyone's welcome. Come solo or bring a friend."
-}

@@ -33,7 +33,13 @@ object FirebaseRepository {
     private val auth: FirebaseAuth get() = FirebaseAuth.getInstance()
     private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
 
-    const val INITIAL_HYPE = 75
+    /**
+     * Hype score: earned only from real engagement (+[HYPE_PER_RSVP] per RSVP, +[HYPE_PER_COMMENT]
+     * per comment), capped at [MAX_HYPE]. New meetups start at 0. Mirrored in firestore.rules.
+     */
+    const val HYPE_PER_RSVP = 3
+    const val HYPE_PER_COMMENT = 1
+    const val MAX_HYPE = 100
     const val MAX_COMMENT_LENGTH = 500
 
     // ─── Auth ──────────────────────────────────────────────────────────────
@@ -43,7 +49,7 @@ object FirebaseRepository {
     val currentUserName: String
         get() = auth.currentUser?.displayName?.takeIf { it.isNotBlank() }
             ?: auth.currentUser?.email?.substringBefore('@')
-            ?: "Meeter"
+            ?: "NearMeet member"
 
     private fun requireUser(): FirebaseUser = auth.currentUser ?: throw NotSignedInException()
 
@@ -160,7 +166,6 @@ object FirebaseRepository {
         "venue_name" to (request.venue_name ?: ""),
         "address" to (request.address ?: ""),
         "tags" to request.tags,
-        "price" to request.price,
     )
 
     suspend fun getEvent(eventId: String, from: LatLng? = null): Event {
@@ -207,8 +212,7 @@ object FirebaseRepository {
             "created_by_name" to currentUserName,
             "attendees_count" to 0,
             "attendees" to emptyList<String>(),
-            "hype_index" to INITIAL_HYPE,
-            "trending_badge" to "None",
+            "hype_index" to 0,
             "has_image" to false,
             "image_version" to 0L,
             "createdAt" to FieldValue.serverTimestamp()
@@ -276,10 +280,10 @@ object FirebaseRepository {
         return db.runTransaction { tx ->
             val snap = tx.get(ref)
             val attendees = (snap.get("attendees") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
-            val hype = (snap.getLong("hype_index") ?: INITIAL_HYPE.toLong()).toInt()
+            val hype = (snap.getLong("hype_index") ?: 0L).toInt()
             val going = uid !in attendees
             val updated = if (going) attendees + uid else attendees - uid
-            val newHype = if (going) minOf(100, hype + 3) else maxOf(0, hype - 2)
+            val newHype = (if (going) hype + HYPE_PER_RSVP else hype - HYPE_PER_RSVP).coerceIn(0, MAX_HYPE)
             tx.update(ref, mapOf("attendees" to updated, "attendees_count" to updated.size, "hype_index" to newHype))
             RsvpResult(going, updated.size)
         }.await()
@@ -310,7 +314,7 @@ object FirebaseRepository {
                     text = doc.getString("text") ?: "",
                     user = UserData(
                         _id = doc.getString("userId") ?: "",
-                        name = doc.getString("userName") ?: "Meeter",
+                        name = doc.getString("userName") ?: "NearMeet member",
                         email = ""
                     ),
                     createdAt = formatTimestamp(doc.getTimestamp("createdAt"))
@@ -334,11 +338,11 @@ object FirebaseRepository {
             )
         ).await()
 
-        // Engagement bump, capped at 100. Not critical: the comment is already saved if this fails.
+        // Engagement bump, capped. Not critical: the comment is already saved if this fails.
         runCatching {
             db.runTransaction { tx ->
-                val hype = (tx.get(eventRef).getLong("hype_index") ?: INITIAL_HYPE.toLong()).toInt()
-                if (hype < 100) tx.update(eventRef, "hype_index", hype + 1)
+                val hype = (tx.get(eventRef).getLong("hype_index") ?: 0L).toInt()
+                if (hype < MAX_HYPE) tx.update(eventRef, "hype_index", minOf(MAX_HYPE, hype + HYPE_PER_COMMENT))
             }.await()
         }
 
@@ -348,41 +352,6 @@ object FirebaseRepository {
             user = UserData(_id = user.uid, name = currentUserName, email = ""),
             createdAt = "Just now"
         )
-    }
-
-    // ─── Demo data (debug builds only) ─────────────────────────────────────
-
-    /**
-     * Creates a handful of sample meetups around [lat]/[lng], hosted by the current user, so a fresh
-     * Firestore database has something to show. Only exposed in debug builds.
-     */
-    suspend fun seedDemoEvents(lat: Double, lng: Double): Int {
-        val hour = 60 * 60 * 1000L
-        val now = System.currentTimeMillis()
-        data class Demo(val title: String, val desc: String, val inMs: Long, val dLat: Double, val dLng: Double, val tags: List<String>, val venue: String)
-        val demos = listOf(
-            Demo("Coffee & conversation", "Casual meetup for anyone new to the neighbourhood. Grab a drink, say hi, meet a few friendly faces. No agenda.", 1 * hour, 0.002, -0.003, listOf("coffee & work", "drinks & social"), "Corner café"),
-            Demo("Evening run club", "An easy-paced 5 km loop followed by stretching. All paces welcome — nobody gets left behind. Bring water.", 4 * hour, 0.006, 0.004, listOf("active & sports"), "Park main gate"),
-            Demo("Board game night", "We bring Catan, Codenames and more. Beginners very welcome — we'll teach you the rules.", 26 * hour, -0.004, 0.002, listOf("drinks & social"), "Community hall"),
-            Demo("Sketch & chill", "Bring a sketchbook, we'll bring snacks. Draw the street, the people, whatever you like.", 50 * hour, 0.010, -0.008, listOf("art & design"), "Riverside steps"),
-            Demo("Street food crawl", "Five stalls, one evening. We split dishes so everyone tries everything.", 74 * hour, -0.012, -0.006, listOf("foodies"), "Market entrance"),
-            Demo("Acoustic open mic", "Sign up on the night for a 10-minute slot, or just come to listen.", 98 * hour, 0.015, 0.012, listOf("live music"), "The Back Room"),
-        )
-        for (d in demos) {
-            createEvent(
-                EventCreateRequest(
-                    title = d.title,
-                    description = d.desc,
-                    latitude = lat + d.dLat,
-                    longitude = lng + d.dLng,
-                    startMillis = now + d.inMs,
-                    tags = d.tags,
-                    venue_name = d.venue,
-                    address = "Demo location",
-                )
-            )
-        }
-        return demos.size
     }
 
     // ─── Helpers ───────────────────────────────────────────────────────────
@@ -400,18 +369,16 @@ object FirebaseRepository {
                 ?: "",
             created_by = UserData(
                 _id = getString("created_by_id") ?: "",
-                name = getString("created_by_name") ?: "Host",
+                name = getString("created_by_name") ?: "NearMeet member",
                 email = ""
             ),
             tags = (get("tags") as? List<*>)?.filterIsInstance<String>(),
-            trending_badge = getString("trending_badge") ?: "None",
             hasImage = getBoolean("has_image") ?: false,
             imageVersion = getLong("image_version") ?: 0L,
             venue_name = getString("venue_name")?.takeIf { it.isNotBlank() },
             address = getString("address")?.takeIf { it.isNotBlank() },
             attendees_count = getLong("attendees_count")?.toInt() ?: 0,
-            hype_index = getLong("hype_index")?.toInt() ?: INITIAL_HYPE,
-            price = getString("price") ?: "Free"
+            hype_index = getLong("hype_index")?.toInt() ?: 0,
         )
     }
 

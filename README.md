@@ -44,8 +44,8 @@ Everything runs on free tiers. No service in the project needs a credit card.
    ```
 3. **Build:** open `android/` in Android Studio, or run `./gradlew assembleDebug`. Use JDK 17–21
    (AGP 8.5's lint crashes on JDK 25).
-4. **Demo data:** in a debug build, sign in and tap **Add demo meetups (debug)** on the empty Discover screen.
-   It creates sample meetups around your current location.
+4. **First run:** sign up, allow location, and tap **+** to host a meetup. The app ships with no sample data:
+   everything you see comes from real users.
 
 Unit tests: `./gradlew testDebugUnitTest`
 

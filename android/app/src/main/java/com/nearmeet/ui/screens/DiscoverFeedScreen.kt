@@ -39,7 +39,7 @@ fun DiscoverFeedScreen(
     locationStatus: LocationStatus,
     onRetry: () -> Unit,
     onEnableLocation: () -> Unit,
-    onSeedDemo: (() -> Unit)?,
+    onCreateClick: () -> Unit,
     onNavigateToDetail: (Event) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -89,7 +89,6 @@ fun DiscoverFeedScreen(
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                     shape = RoundedCornerShape(9999.dp),
-                    shadowElevation = 1.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -159,9 +158,9 @@ fun DiscoverFeedScreen(
                     onRetry = onRetry,
                     onEnableLocation = onEnableLocation,
                     emptyTitle = "No meetups nearby yet",
-                    emptyMessage = "Nothing is happening within 10 km right now. Tap + to host the first one!",
-                    emptyActionLabel = onSeedDemo?.let { "Add demo meetups (debug)" },
-                    onEmptyAction = onSeedDemo
+                    emptyMessage = "Nothing is happening within 10 km right now. Host the first one!",
+                    emptyActionLabel = "Host a meetup",
+                    onEmptyAction = onCreateClick
                 )
             }
 
@@ -293,7 +292,7 @@ private fun TopPickCard(event: Event, total: Int, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${eventWhen(event)} · ${event.attendees_count} going · ${event.hype_index}% hype",
+                text = "${eventWhen(event)} · ${event.attendees_count} going · ${event.hype_index} hype",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.9f)
             )
