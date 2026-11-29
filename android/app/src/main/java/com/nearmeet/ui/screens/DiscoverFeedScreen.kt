@@ -45,6 +45,18 @@ fun DiscoverFeedScreen(
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedChip by rememberSaveable { mutableStateOf(CHIP_TRENDING) }
+    var showAssistant by rememberSaveable { mutableStateOf(false) }
+
+    if (showAssistant) {
+        AiAssistantSheet(
+            events = feed.events,
+            onDismiss = { showAssistant = false },
+            onOpenEvent = { event ->
+                showAssistant = false
+                onNavigateToDetail(event)
+            }
+        )
+    }
     val chips = remember { listOf(CHIP_TRENDING, CHIP_SOON) + Categories.all }
 
     val now = System.currentTimeMillis()
@@ -118,6 +130,21 @@ fun DiscoverFeedScreen(
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(32.dp)) {
                                 Icon(Icons.Default.Close, contentDescription = "Clear search", tint = OutlineLight)
+                            }
+                        }
+                        // Ask NearMeet AI
+                        Surface(
+                            color = ElectricIndigo,
+                            shape = RoundedCornerShape(9999.dp),
+                            modifier = Modifier.clickable(onClickLabel = "Ask NearMeet AI") { showAssistant = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Text("Ask AI", style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

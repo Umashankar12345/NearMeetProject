@@ -2,6 +2,7 @@ package com.nearmeet.util
 
 import android.util.Patterns
 import androidx.credentials.exceptions.GetCredentialException
+import com.nearmeet.network.AiClient
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -133,6 +134,9 @@ object ErrorUtils {
         is GoogleSignInHelper.NoGoogleAccountException ->
             "No Google account on this device. Add one in Settings → Accounts, or use email."
         is GetCredentialException -> "Google sign-in didn't work. Please try again."
+        is AiClient.AiNotConfiguredException -> "AI features aren't switched on yet (the server has no Claude API key)."
+        is AiClient.AiUnreachableException -> "Can't reach the NearMeet AI server. Is it running?"
+        is AiClient.AiException -> e.message ?: "The AI request failed. Please try again."
         else -> "Something unexpected happened. Please try again."
     }
 }

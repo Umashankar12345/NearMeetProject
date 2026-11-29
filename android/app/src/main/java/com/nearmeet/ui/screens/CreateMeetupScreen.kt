@@ -36,6 +36,7 @@ import com.nearmeet.ui.components.ImageBytesPreview
 import com.nearmeet.ui.components.InfoBanner
 import com.nearmeet.ui.components.LocationPickerMap
 import com.nearmeet.util.ImageUtils
+import com.nearmeet.network.AiClient
 import com.nearmeet.ui.components.PickerField
 import com.nearmeet.util.LocationHelper
 import androidx.compose.ui.window.Dialog
@@ -144,6 +145,42 @@ fun CreateMeetupScreen(
         plannedHour == null -> "Pick a start time"
         startMillis != null && startMillis < System.currentTimeMillis() + 5 * 60_000L -> "Pick a time in the future"
         else -> null
+    }
+
+    var aiWriting by remember { mutableStateOf(false) }
+
+    /** Drafts (or polishes) the description with Claude, and suggests categories if none are picked. */
+    fun writeWithAi() {
+        if (title.trim().length < TITLE_MIN) {
+            // Just a hint: don't switch on form validation (it would flag the empty description).
+            coroutineScope.launch { snackbarHostState.showSnackbar("Add a title first, then AI can write the rest.") }
+            return
+        }
+        coroutineScope.launch {
+            aiWriting = true
+            try {
+                val place = venueName.trim().ifBlank { null }
+                    ?: (if (pickedSpot != null) pickedName else locationName)
+                        ?.takeIf { it.isNotBlank() && !it.startsWith("Locating") && !it.startsWith("Location") && it != "Updating…" }
+                val draft = AiClient.describe(
+                    title = title.trim(),
+                    whenText = startMillis?.let { DateUtils.friendly(Date(it)) },
+                    place = place,
+                    categories = selectedCategories,
+                    notes = description.takeIf { it.isNotBlank() },
+                )
+                description = draft.description.take(DESC_MAX)
+                if (selectedCategories.isEmpty()) {
+                    selectedCategories = draft.categories.filter { it in Categories.all }.take(MAX_CATEGORIES)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar(ErrorUtils.fromException(e))
+            } finally {
+                aiWriting = false
+            }
+        }
     }
 
     fun publish() {
@@ -401,7 +438,27 @@ fun CreateMeetupScreen(
 
             // Description
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionLabel("Description")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SectionLabel("Description")
+                    TextButton(
+                        onClick = { writeWithAi() },
+                        enabled = !aiWriting && !isPublishing
+                    ) {
+                        if (aiWriting) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Writing…", fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (description.isBlank()) "Write with AI" else "Improve with AI", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it.take(DESC_MAX) },
