@@ -2,6 +2,7 @@ package com.nearmeet.util
 
 import android.util.Patterns
 import androidx.credentials.exceptions.GetCredentialException
+import com.nearmeet.BuildConfig
 import com.nearmeet.network.AiClient
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
@@ -133,7 +134,15 @@ object ErrorUtils {
             "Google sign-in isn't set up for this build yet. Use email and password for now."
         is GoogleSignInHelper.NoGoogleAccountException ->
             "No Google account on this device. Add one in Settings → Accounts, or use email."
-        is GetCredentialException -> "Google sign-in didn't work. Please try again."
+        is GetCredentialException -> when {
+            // Google's "developer console is not set up correctly" (code 28444/10): the app's SHA-1
+            // isn't registered in Firebase, or google-services.json predates registering it.
+            e.message.orEmpty().let { it.contains("28444") || it.contains("not set up correctly", true) || it.contains("DEVELOPER_ERROR") } ->
+                if (BuildConfig.DEBUG) "Google sign-in isn't configured for this build: add its SHA-1 in Firebase and re-download google-services.json."
+                else "Google sign-in isn't available right now. Use email instead."
+            BuildConfig.DEBUG -> "Google sign-in failed: ${e.type} ${e.message}"
+            else -> "Google sign-in didn't work. Please try again."
+        }
         is AiClient.AiNotConfiguredException -> "AI isn't set up for this app yet (Firebase AI Logic / App Check)."
         is AiClient.AiBusyException -> "The free AI limit is used up for now. Please try again in a few minutes."
         is AiClient.AiUnreachableException -> "Can't reach the AI right now. Check your internet connection."
