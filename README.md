@@ -29,15 +29,15 @@ Nearby search queries a latitude band in Firestore, then filters by real distanc
 
 1. **Firebase project.** Create one (or use the existing one), add an Android app with package `com.nearmeet`,
    and put `google-services.json` in `android/app/` (it's git-ignored).
-   - Authentication â†’ enable **Email/Password**
-   - Firestore â†’ create a database
+   - Authentication → enable **Email/Password**
+   - Firestore → create a database
 2. **Deploy the security rules:**
    ```sh
    npm install -g firebase-tools
    firebase login
    firebase deploy --only firestore
    ```
-3. **Build:** open `android/` in Android Studio, or run `./gradlew assembleDebug`. Use JDK 17â€“21
+3. **Build:** open `android/` in Android Studio, or run `./gradlew assembleDebug`. Use JDK 17–21
    (AGP 8.5's lint crashes on JDK 25).
 4. **Demo data:** in a debug build, sign in and tap **Add demo meetups (debug)** on the empty Discover screen.
    It creates sample meetups around your current location.
