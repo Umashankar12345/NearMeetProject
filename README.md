@@ -12,7 +12,7 @@ Discover and host meetups happening around you. Android app built with Kotlin + 
 | Photos | Compressed on the phone (≤ ~250 KB JPEG) and stored as Firestore bytes, so no paid Storage plan is needed |
 | Security | `firestore.rules` (repo root) |
 | Maps | MapLibre + free OpenStreetMap tiles from [OpenFreeMap](https://openfreemap.org) (no API key, no billing) |
-| AI | Small Node/Express server in `backend/` that calls Claude; accepts only signed-in Firebase users |
+| AI | Gemini via [Firebase AI Logic](https://firebase.google.com/docs/ai-logic) (Gemini Developer API, free Spark plan), called straight from the app and protected by App Check. No server. |
 
 All data access goes through `android/app/src/main/java/com/nearmeet/firebase/FirebaseRepository.kt`.
 Nearby search queries a latitude band in Firestore, then filters by real distance (10 km) and drops ended events on the device.
@@ -26,7 +26,7 @@ Nearby search queries a latitude band in Firestore, then filters by real distanc
 - Event details: RSVP, comments, share, add to calendar, walking directions
 - Create meetups: instant (starts in 30 min to 3 h) or planned (date + time picker), spot chosen on a map, optional cover photo
 - Hosts can edit or delete their meetups
-- **AI (Claude):** "Write with AI" drafts or polishes a meetup description and suggests categories;
+- **AI (Gemini):** "Write with AI" drafts or polishes a meetup description and suggests categories;
   "Ask AI" on Discover finds matching meetups from your real nearby feed ("something chill tonight")
 - Profile: hosting / going lists (upcoming and past), rename, log out, delete account (removes your meetups, RSVPs and comments)
 
@@ -46,20 +46,18 @@ Everything runs on free tiers. No service in the project needs a credit card.
    firebase login
    firebase deploy --only firestore
    ```
-3. **Build:** open `android/` in Android Studio, or run `./gradlew assembleDebug`. Use JDK 17–21
-   (AGP 8.5's lint crashes on JDK 25).
-4. **First run:** sign up, allow location, and tap **+** to host a meetup. The app ships with no sample data:
+3. **AI features (Gemini, free):**
+   - Firebase console → **AI Services → AI Logic → Get started** → choose **Gemini Developer API** (no billing).
+   - Firebase console → **Security → App Check** → **Get started** / register the Android app
+     (Play Integrity for release builds, with your release SHA-256).
+   - For debug builds: run the app once and find `Firebase App Check debug token: …` in Logcat, then
+     App Check → Apps → ⋮ → **Manage debug tokens** → add it. Each emulator/device has its own token.
+   - The model name is in `AiClient.kt` (`gemini-4-hydrogen`, a no-billing model). Gemini models get
+     retired, so if AI starts failing with "not found", switch to a current one from the
+     [models list](https://firebase.google.com/docs/ai-logic/models).
+4. **Build:** open `android/` in Android Studio, or run `./gradlew assembleDebug`. Use JDK 17–21.
+5. **First run:** sign up, allow location, and tap **+** to host a meetup. The app ships with no sample data:
    everything you see comes from real users.
-
-5. **AI features (optional):** they need the AI server and a Claude API key (pay-per-use from
-   https://console.anthropic.com/). Without a key, the app says AI isn't switched on yet.
-   ```sh
-   cd backend
-   npm install
-   cp .env.example .env    # then set ANTHROPIC_API_KEY (and CLAUDE_MODEL if you like)
-   npm start               # http://localhost:5000, check /health
-   ```
-   The debug app reaches it at `http://10.0.2.2:5000/` (the emulator's alias for your PC). Needs Node 20+.
 
 Unit tests: `./gradlew testDebugUnitTest`
 

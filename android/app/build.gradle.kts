@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.gms.google-services") // For Firebase
 }
 
@@ -22,15 +23,7 @@ android {
     }
 
     buildTypes {
-        debug {
-            // URL of the small AI server (phase 3). 10.0.2.2 is the emulator's alias for this PC's
-            // localhost. Cleartext is allowed for debug only (see src/debug/res/xml/network_security_config.xml).
-            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:5000/\"")
-        }
         release {
-            // Set your production API in android/gradle.properties: nearmeet.apiUrl=https://api.example.com/
-            val apiUrl = (project.findProperty("nearmeet.apiUrl") as String?) ?: "https://api.nearmeet.example/"
-            buildConfigField("String", "API_BASE_URL", "\"$apiUrl\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -40,20 +33,20 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
@@ -80,13 +73,18 @@ dependencies {
     // Maps: MapLibre (open source) + free OpenStreetMap tiles from OpenFreeMap. No API key or billing.
     implementation("org.maplibre.gl:android-sdk:11.5.2")
     
-    // Firebase - Auth, Firestore, Storage
-    implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
-    implementation("com.google.firebase:firebase-auth-ktx")
-    implementation("com.google.firebase:firebase-firestore-ktx")
-    implementation("com.google.firebase:firebase-storage-ktx")
-    implementation("com.google.firebase:firebase-messaging-ktx")
-    implementation("com.google.firebase:firebase-analytics-ktx")
+    // Firebase. BoM 34+ dropped the -ktx artifacts; their Kotlin APIs now live in the main libraries.
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-analytics")
+
+    // AI: Gemini via Firebase AI Logic (Gemini Developer API, works on the free Spark plan).
+    implementation("com.google.firebase:firebase-ai")
+    // App Check, required by AI Logic: debug provider for debug builds, Play Integrity for release.
+    debugImplementation("com.google.firebase:firebase-appcheck-debug")
+    releaseImplementation("com.google.firebase:firebase-appcheck-playintegrity")
 
     // Google sign-in via Android Credential Manager (replaces the deprecated GoogleSignInClient)
     implementation("androidx.credentials:credentials:1.3.0")
@@ -94,7 +92,7 @@ dependencies {
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     // Coroutine support for Firebase Tasks
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")

@@ -134,8 +134,9 @@ object ErrorUtils {
         is GoogleSignInHelper.NoGoogleAccountException ->
             "No Google account on this device. Add one in Settings → Accounts, or use email."
         is GetCredentialException -> "Google sign-in didn't work. Please try again."
-        is AiClient.AiNotConfiguredException -> "AI features aren't switched on yet (the server has no Claude API key)."
-        is AiClient.AiUnreachableException -> "Can't reach the NearMeet AI server. Is it running?"
+        is AiClient.AiNotConfiguredException -> "AI isn't set up for this app yet (Firebase AI Logic / App Check)."
+        is AiClient.AiBusyException -> "The free AI limit is used up for now. Please try again in a few minutes."
+        is AiClient.AiUnreachableException -> "Can't reach the AI right now. Check your internet connection."
         is AiClient.AiException -> e.message ?: "The AI request failed. Please try again."
         else -> "Something unexpected happened. Please try again."
     }
