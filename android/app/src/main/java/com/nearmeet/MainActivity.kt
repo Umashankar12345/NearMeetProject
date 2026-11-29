@@ -45,6 +45,7 @@ import com.nearmeet.ui.components.NearMeetBottomBar
 import com.nearmeet.ui.components.NearMeetTopBar
 import com.nearmeet.ui.screens.*
 import com.nearmeet.ui.theme.NearMeetTheme
+import com.nearmeet.util.DistanceUtils
 import com.nearmeet.util.ErrorUtils
 import com.nearmeet.util.GoogleSignInHelper
 import com.nearmeet.util.LatLng
@@ -63,6 +64,8 @@ class AppState : ViewModel() {
     var userLocation by mutableStateOf<LatLng?>(null)
     var locationStatus by mutableStateOf(LocationStatus.Locating)
     var locationName by mutableStateOf("Locating…")
+    /** When the current [userLocation] was read (epoch ms); 0 = never. */
+    var lastFixAt by mutableStateOf(0L)
     var feed by mutableStateOf(FeedState())
         private set
 
@@ -132,7 +135,8 @@ fun NearMeetApp() {
         }
     }
 
-    fun refreshLocation() {
+    /** [force] = take a brand-new reading (location pill, "center on me") instead of a recent one. */
+    fun refreshLocation(force: Boolean = false) {
         if (!LocationHelper.hasPermission(context)) {
             appState.locationStatus = LocationStatus.PermissionDenied
             appState.locationName = "Location off"
@@ -140,14 +144,24 @@ fun NearMeetApp() {
         }
         scope.launch {
             if (appState.userLocation == null) appState.locationStatus = LocationStatus.Locating
-            val loc = LocationHelper.currentLocation(context)
+            if (force) appState.locationName = "Updating…"
+            val loc = LocationHelper.currentLocation(context, maxAgeMs = if (force) 0 else LocationHelper.DEFAULT_MAX_AGE_MS)
             if (loc != null) {
-                val moved = appState.userLocation != loc
+                val previous = appState.userLocation
+                // Ignore GPS jitter: only reload the feed when you've actually moved (> 50 m).
+                val moved = previous == null ||
+                    DistanceUtils.meters(previous.latitude, previous.longitude, loc.latitude, loc.longitude) > 50
                 appState.userLocation = loc
+                appState.lastFixAt = System.currentTimeMillis()
                 appState.locationStatus = LocationStatus.Ready
                 if (moved || appState.feed.events.isEmpty()) appState.loadEvents()
                 appState.locationName = LocationHelper.getAddressName(context, loc.latitude, loc.longitude)
-            } else if (appState.userLocation == null) {
+            } else if (appState.userLocation != null) {
+                // Keep the last good position, but restore its name after "Updating…".
+                val prev = appState.userLocation!!
+                appState.locationName = LocationHelper.getAddressName(context, prev.latitude, prev.longitude)
+                if (force) showMessage("Couldn't get a new location fix. Showing your last known position.")
+            } else {
                 appState.locationStatus = LocationStatus.Unavailable
                 appState.locationName = "Location unavailable"
             }
@@ -173,7 +187,7 @@ fun NearMeetApp() {
                     // Permission is fine, the device's location services are off.
                     runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
                 }
-                refreshLocation()
+                refreshLocation(force = true)
             }
             permissionBlocked -> runCatching {
                 context.startActivity(
@@ -192,14 +206,17 @@ fun NearMeetApp() {
         }
     }
 
-    // Coming back from system settings: pick up a newly granted permission or enabled GPS.
+    // Coming back to the app: pick up a newly granted permission / enabled GPS, or re-check a
+    // position that's gone stale (you may have moved while the app was in the background).
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && appState.locationStatus != LocationStatus.Ready &&
-                appState.locationStatus != LocationStatus.Locating
-            ) {
-                refreshLocation()
+            if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+            val stale = System.currentTimeMillis() - appState.lastFixAt > LocationHelper.STALE_AFTER_MS
+            when (appState.locationStatus) {
+                LocationStatus.Locating -> Unit
+                LocationStatus.Ready -> if (stale) refreshLocation()
+                else -> refreshLocation()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -346,7 +363,7 @@ fun NearMeetApp() {
                                     locationStatus = appState.locationStatus,
                                     onRetry = appState::loadEvents,
                                     onEnableLocation = { enableLocation() },
-                                    onRecenter = { refreshLocation() },
+                                    onRecenter = { refreshLocation(force = true) },
                                     onNavigateToDetail = ::openEvent
                                 )
                                 "hype" -> HypeRadarScreen(

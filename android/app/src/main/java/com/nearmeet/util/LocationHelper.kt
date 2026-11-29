@@ -48,9 +48,11 @@ object LocationHelper {
     }
 
     private const val LAST_KNOWN_TIMEOUT_MS = 2_000L
-    private const val FRESH_FIX_TIMEOUT_MS = 8_000L
-    // A fix up to 30 min old is plenty accurate for a 5 km "nearby" search and avoids a slow GPS wait.
-    private const val MAX_LAST_KNOWN_AGE_MS = 30 * 60 * 1000L
+    private const val FRESH_FIX_TIMEOUT_MS = 10_000L
+    /** Normal lookups accept a fix up to this old; it's still "where you are now". */
+    const val DEFAULT_MAX_AGE_MS = 2 * 60 * 1000L
+    /** When the app comes back to the foreground, re-check a location older than this. */
+    const val STALE_AFTER_MS = 5 * 60 * 1000L
 
     val PERMISSIONS = arrayOf(
         Manifest.permission.ACCESS_FINE_LOCATION,
@@ -61,21 +63,21 @@ object LocationHelper {
         ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
     }
 
+    private fun hasFinePermission(context: Context) =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
     /**
-     * Returns the device location quickly, or null. Never hangs: a recent cached fix is used first,
-     * then a fresh fix is requested with a hard timeout (GPS can take very long or never respond).
+     * The device's current position, or null. Always asks the location service for a live fix first
+     * (accepting one at most [maxAgeMs] old; pass 0 to force a brand-new reading). Only if that
+     * times out (no GPS signal, location services off) does it fall back to the last known position.
      */
-    suspend fun currentLocation(context: Context): LatLng? {
+    suspend fun currentLocation(context: Context, maxAgeMs: Long = DEFAULT_MAX_AGE_MS): LatLng? {
         if (!hasPermission(context)) return null
         val client = LocationServices.getFusedLocationProviderClient(context)
-        val cached = withTimeoutOrNull(LAST_KNOWN_TIMEOUT_MS) { lastKnown(client) }
-        if (cached != null && System.currentTimeMillis() - cached.time <= MAX_LAST_KNOWN_AGE_MS) {
-            return LatLng(cached.latitude, cached.longitude)
-        }
-        // No recent fix: ask for a fresh one, and if GPS doesn't answer in time, an older cached
-        // position is still far better than a hard-coded default city.
-        return withTimeoutOrNull(FRESH_FIX_TIMEOUT_MS) { freshFix(client) }
-            ?: cached?.let { LatLng(it.latitude, it.longitude) }
+        withTimeoutOrNull(FRESH_FIX_TIMEOUT_MS) { freshFix(client, hasFinePermission(context), maxAgeMs) }
+            ?.let { return it }
+        return withTimeoutOrNull(LAST_KNOWN_TIMEOUT_MS) { lastKnown(client) }
+            ?.let { LatLng(it.latitude, it.longitude) }
     }
 
     @SuppressLint("MissingPermission")
@@ -87,13 +89,14 @@ object LocationHelper {
         }
 
     @SuppressLint("MissingPermission")
-    private suspend fun freshFix(client: FusedLocationProviderClient): LatLng? =
+    private suspend fun freshFix(client: FusedLocationProviderClient, precise: Boolean, maxAgeMs: Long): LatLng? =
         suspendCancellableCoroutine { cont ->
             val cts = CancellationTokenSource()
             val request = CurrentLocationRequest.Builder()
-                .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+                // GPS when the user granted precise location; Wi-Fi/cell otherwise.
+                .setPriority(if (precise) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY)
                 .setDurationMillis(FRESH_FIX_TIMEOUT_MS)
-                .setMaxUpdateAgeMillis(MAX_LAST_KNOWN_AGE_MS)
+                .setMaxUpdateAgeMillis(maxAgeMs)
                 .build()
             client.getCurrentLocation(request, cts.token)
                 .addOnSuccessListener { loc -> cont.resume(loc?.let { LatLng(it.latitude, it.longitude) }) }
