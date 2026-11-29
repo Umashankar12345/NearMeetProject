@@ -73,10 +73,11 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.6.0")
 
 
-    // Google Maps and Location
-    implementation("com.google.android.gms:play-services-maps:18.2.0")
+    // Device location (free, no API key)
     implementation("com.google.android.gms:play-services-location:21.2.0")
-    implementation("com.google.maps.android:maps-compose:4.3.0")
+
+    // Maps: MapLibre (open source) + free OpenStreetMap tiles from OpenFreeMap. No API key or billing.
+    implementation("org.maplibre.gl:android-sdk:11.5.2")
     
     // Firebase - Auth, Firestore, Storage
     implementation(platform("com.google.firebase:firebase-bom:33.5.1"))

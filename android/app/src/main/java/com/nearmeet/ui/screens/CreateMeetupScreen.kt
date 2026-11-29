@@ -28,7 +28,11 @@ import com.nearmeet.models.Categories
 import com.nearmeet.models.EventCreateRequest
 import com.nearmeet.ui.components.Avatar
 import com.nearmeet.ui.components.InfoBanner
+import com.nearmeet.ui.components.LocationPickerMap
 import com.nearmeet.ui.components.PickerField
+import com.nearmeet.util.LocationHelper
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.nearmeet.ui.components.PulsingDot
 import com.nearmeet.ui.theme.*
 import com.nearmeet.util.DateUtils
@@ -71,6 +75,13 @@ fun CreateMeetupScreen(
     var plannedMinute by rememberSaveable { mutableStateOf(0) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var showMapPicker by remember { mutableStateOf(false) }
+    // Spot chosen on the map; when unset, the meetup is pinned at the host's current location.
+    var pickedLat by rememberSaveable { mutableStateOf<Double?>(null) }
+    var pickedLng by rememberSaveable { mutableStateOf<Double?>(null) }
+    var pickedName by rememberSaveable { mutableStateOf<String?>(null) }
+    val pickedSpot = if (pickedLat != null && pickedLng != null) LatLng(pickedLat!!, pickedLng!!) else null
+    val meetupSpot = pickedSpot ?: userLocation
     var submitted by remember { mutableStateOf(false) }
     var isPublishing by remember { mutableStateOf(false) }
 
@@ -102,13 +113,13 @@ fun CreateMeetupScreen(
 
     fun publish() {
         submitted = true
-        val loc = userLocation
+        val loc = meetupSpot
         val start = startMillis
         val valid = title.trim().length >= TITLE_MIN && description.trim().length >= DESC_MIN &&
             start != null && start >= System.currentTimeMillis() + (if (meetupMode == MODE_INSTANT) 0 else 5 * 60_000L)
         if (!valid || loc == null || start == null) {
             coroutineScope.launch {
-                snackbarHostState.showSnackbar(if (loc == null) "Turn on location to place your meetup." else "Please fix the highlighted fields.")
+                snackbarHostState.showSnackbar(if (loc == null) "Choose a spot on the map (or turn on location)." else "Please fix the highlighted fields.")
             }
             return
         }
@@ -124,7 +135,8 @@ fun CreateMeetupScreen(
                         startMillis = start,
                         tags = selectedCategories.map(Categories::tagFor),
                         venue_name = venueName.trim().ifBlank { null },
-                        address = locationName.takeIf { it.isNotBlank() && !it.startsWith("Locating") },
+                        address = (if (pickedSpot != null) pickedName else locationName)
+                            ?.takeIf { it.isNotBlank() && !it.startsWith("Locating") && !it.startsWith("Location") },
                     )
                 )
                 onMeetupCreated()
@@ -181,7 +193,7 @@ fun CreateMeetupScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp),
-                        enabled = !isPublishing && userLocation != null
+                        enabled = !isPublishing && meetupSpot != null
                     ) {
                         if (isPublishing) {
                             CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
@@ -206,10 +218,10 @@ fun CreateMeetupScreen(
                 Text("NEW MEETUP", style = MaterialTheme.typography.labelSmall, color = OutlineLight, fontWeight = FontWeight.Bold)
             }
 
-            if (userLocation == null) {
+            if (meetupSpot == null) {
                 InfoBanner(
                     icon = Icons.Default.LocationOff,
-                    text = "Meetups are pinned where you are. Turn on location to publish.",
+                    text = "Your location is off. Turn it on, or choose the spot on the map below.",
                     actionLabel = "Enable",
                     onAction = onEnableLocation
                 )
@@ -345,9 +357,31 @@ fun CreateMeetupScreen(
                 }
             }
 
+            // Where
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SectionLabel("Where")
+                PickerField(
+                    label = if (pickedSpot != null) "Pinned on the map" else "Pinned at your location",
+                    value = when {
+                        pickedSpot != null -> pickedName ?: "Chosen spot"
+                        userLocation != null -> locationName
+                        else -> null
+                    },
+                    placeholder = "Choose on the map",
+                    icon = Icons.Default.Map,
+                    onClick = { showMapPicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = "Tap to move the pin to the exact meetup spot.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OutlineLight
+                )
+            }
+
             // Venue
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionLabel("Venue (optional)")
+                SectionLabel("Venue name (optional)")
                 OutlinedTextField(
                     value = venueName,
                     onValueChange = { venueName = it.take(80) },
@@ -358,14 +392,30 @@ fun CreateMeetupScreen(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
-                // TODO(phase 2): let the host drop the pin on a map instead.
-                Text(
-                    text = if (userLocation != null) "The pin goes at your current location ($locationName)." else "Location needed to place the pin.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = OutlineLight
-                )
             }
         }
+    }
+
+    if (showMapPicker) {
+        MapPickerDialog(
+            initial = pickedSpot,
+            userLocation = userLocation,
+            onDismiss = { showMapPicker = false },
+            onConfirm = { spot, name ->
+                pickedLat = spot.latitude
+                pickedLng = spot.longitude
+                pickedName = name
+                showMapPicker = false
+            },
+            onUseMyLocation = if (userLocation != null) {
+                {
+                    pickedLat = null
+                    pickedLng = null
+                    pickedName = null
+                    showMapPicker = false
+                }
+            } else null
+        )
     }
 
     if (showDatePicker) {
@@ -410,6 +460,102 @@ fun CreateMeetupScreen(
             },
             dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Cancel") } }
         )
+    }
+}
+
+/** Full-screen map: drag until the centre pin sits on the meetup spot, then confirm. */
+@Composable
+private fun MapPickerDialog(
+    initial: LatLng?,
+    userLocation: LatLng?,
+    onDismiss: () -> Unit,
+    onConfirm: (LatLng, String?) -> Unit,
+    onUseMyLocation: (() -> Unit)?,
+) {
+    val context = LocalContext.current
+    var center by remember { mutableStateOf(initial ?: userLocation) }
+    var centerName by remember { mutableStateOf<String?>(null) }
+
+    // Reverse-geocode the spot once the map settles (Android's on-device Geocoder: free, no key).
+    LaunchedEffect(center) {
+        val c = center ?: return@LaunchedEffect
+        centerName = null
+        kotlinx.coroutines.delay(350)
+        centerName = LocationHelper.getAddressName(context, c.latitude, c.longitude).takeIf { it != "Nearby" }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Box(Modifier.fillMaxSize()) {
+                LocationPickerMap(
+                    initial = initial,
+                    userLocation = userLocation,
+                    onCenterChanged = { center = it },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .statusBarsPadding()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "Cancel") }
+                        Column {
+                            Text("Choose meetup spot", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Drag the map to move the pin", style = MaterialTheme.typography.bodySmall, color = OutlineLight)
+                        }
+                    }
+                }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                    shadowElevation = 12.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = centerName ?: center?.let { "%.5f, %.5f".format(it.latitude, it.longitude) } ?: "Move the map to a spot",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Button(
+                            onClick = { center?.let { onConfirm(it, centerName) } },
+                            enabled = center != null,
+                            colors = ButtonDefaults.buttonColors(containerColor = ElectricIndigo),
+                            shape = RoundedCornerShape(9999.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Text("Use this spot", fontWeight = FontWeight.Bold)
+                        }
+                        if (onUseMyLocation != null) {
+                            TextButton(onClick = onUseMyLocation, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Use my current location instead")
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

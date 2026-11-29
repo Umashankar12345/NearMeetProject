@@ -364,6 +364,25 @@ fun EventDetailsRsvpScreen(
                 )
             }
 
+            // Mini map of the spot
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(170.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                ) {
+                    EventMap(
+                        events = listOf(event),
+                        userLocation = null,
+                        selectedId = event._id,
+                        interactive = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
             // Description
             item {
                 Column(
