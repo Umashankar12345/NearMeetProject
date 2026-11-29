@@ -19,7 +19,7 @@ Nearby search queries a latitude band in Firestore, then filters by real distanc
 
 ## Features
 
-- Sign up, log in, password reset
+- Sign up, log in, password reset, Continue with Google (Credential Manager)
 - Discover feed: search, category and "starting soon" filters, top pick, pull to refresh
 - Live Radar: real map (OpenStreetMap) with tappable pins, range filters and walking directions
 - Hype Radar: rankings by hype score (RSVPs + comments), most going, this weekend
@@ -34,7 +34,9 @@ Everything runs on free tiers. No service in the project needs a credit card.
 
 1. **Firebase project.** Create one (or use the existing one), add an Android app with package `com.nearmeet`,
    and put `google-services.json` in `android/app/` (it's git-ignored).
-   - Authentication → enable **Email/Password**
+   - Authentication → enable **Email/Password** and **Google**
+   - Project settings → your Android app → **Add fingerprint**: paste the SHA-1 from
+     `./gradlew signingReport` (needed for Google sign-in), then download `google-services.json` again
    - Firestore → create a database
 2. **Deploy the security rules and indexes** (re-run whenever `firestore.rules` or `firestore.indexes.json` changes):
    ```sh

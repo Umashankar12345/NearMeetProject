@@ -27,6 +27,8 @@ import com.nearmeet.models.Event
 import com.nearmeet.ui.components.*
 import com.nearmeet.ui.theme.*
 import com.nearmeet.util.ErrorUtils
+import com.nearmeet.util.GoogleSignInHelper
+import androidx.compose.ui.platform.LocalContext
 import com.nearmeet.util.LatLng
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -309,6 +311,9 @@ private fun DeleteAccountDialog(hostedCount: Int, onDismiss: () -> Unit, onDelet
     var deleting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    // Google-only accounts have no password, so they re-confirm through Google's account chooser.
+    val usesPassword = remember { FirebaseRepository.hasPassword }
 
     AlertDialog(
         onDismissRequest = { if (!deleting) onDismiss() },
@@ -323,29 +328,44 @@ private fun DeleteAccountDialog(hostedCount: Int, onDismiss: () -> Unit, onDelet
                         append(", your RSVPs and your comments. This can't be undone.")
                     }
                 )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Confirm with your password") },
-                    singleLine = true,
-                    enabled = !deleting,
-                    isError = error != null,
-                    supportingText = error?.let { { Text(it) } },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (usesPassword) {
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Confirm with your password") },
+                        singleLine = true,
+                        enabled = !deleting,
+                        isError = error != null,
+                        supportingText = error?.let { { Text(it) } },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Text(
+                        "You'll be asked to pick your Google account to confirm.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OutlineLight
+                    )
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = password.isNotEmpty() && !deleting,
+                enabled = (!usesPassword || password.isNotEmpty()) && !deleting,
                 onClick = {
                     scope.launch {
                         deleting = true
                         error = null
                         try {
-                            FirebaseRepository.deleteAccount(password)
+                            val credential = if (usesPassword) {
+                                FirebaseRepository.passwordCredential(password)
+                            } else {
+                                val token = GoogleSignInHelper.requestIdToken(context) ?: return@launch // chooser closed
+                                FirebaseRepository.googleCredential(token)
+                            }
+                            FirebaseRepository.deleteAccount(credential)
                             onDeleted()
                         } catch (e: CancellationException) {
                             throw e

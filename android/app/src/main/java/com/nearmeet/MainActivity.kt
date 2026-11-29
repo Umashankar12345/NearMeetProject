@@ -46,6 +46,7 @@ import com.nearmeet.ui.components.NearMeetTopBar
 import com.nearmeet.ui.screens.*
 import com.nearmeet.ui.theme.NearMeetTheme
 import com.nearmeet.util.ErrorUtils
+import com.nearmeet.util.GoogleSignInHelper
 import com.nearmeet.util.LatLng
 import com.nearmeet.util.LocationHelper
 import com.nearmeet.util.LocationStatus
@@ -210,7 +211,27 @@ fun NearMeetApp() {
         appState.loadEvents()
     }
 
+    fun signInWithGoogle() {
+        if (isLoading) return
+        scope.launch {
+            isLoading = true
+            try {
+                // null = the user closed Google's account chooser; nothing to report.
+                val idToken = GoogleSignInHelper.requestIdToken(context) ?: return@launch
+                FirebaseRepository.signInWithGoogle(idToken)
+                onSignedIn()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showMessage(ErrorUtils.fromException(e))
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
     fun signOut() {
+        scope.launch { GoogleSignInHelper.clearState(context) }
         FirebaseRepository.signOut()
         appState.clearSession()
         route = Route.Login
@@ -270,6 +291,7 @@ fun NearMeetApp() {
                             }
                         }
                     },
+                    onGoogleClick = { signInWithGoogle() },
                     onNavigateToSignup = { route = Route.Signup },
                     isLoading = isLoading
                 )
@@ -290,6 +312,7 @@ fun NearMeetApp() {
                             }
                         }
                     },
+                    onGoogleClick = { signInWithGoogle() },
                     onNavigateToLogin = { route = Route.Login },
                     isLoading = isLoading
                 )

@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.nearmeet.ui.components.BrandMark
+import com.nearmeet.ui.components.GoogleSignInSection
 import com.nearmeet.ui.theme.*
 import com.nearmeet.util.ValidationUtils
 
@@ -33,6 +34,7 @@ import com.nearmeet.util.ValidationUtils
 fun LoginScreen(
     onLoginClick: (String, String) -> Unit,
     onForgotPassword: (String) -> Unit,
+    onGoogleClick: () -> Unit,
     onNavigateToSignup: () -> Unit,
     isLoading: Boolean = false
 ) {
@@ -159,7 +161,11 @@ fun LoginScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(20.dp))
+
+        GoogleSignInSection(onClick = onGoogleClick, enabled = !isLoading)
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         TextButton(onClick = onNavigateToSignup, enabled = !isLoading) {
             Text(

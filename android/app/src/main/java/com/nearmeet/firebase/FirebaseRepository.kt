@@ -1,7 +1,9 @@
 package com.nearmeet.firebase
 
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
@@ -69,6 +71,27 @@ object FirebaseRepository {
         return user
     }
 
+    /**
+     * Signs in (or signs up, on first use) with a Google ID token from [com.nearmeet.util.GoogleSignInHelper].
+     * If an email/password account already exists with the same Gmail address, Firebase links them
+     * into one account (Google is a trusted provider for its own addresses).
+     */
+    suspend fun signInWithGoogle(idToken: String): FirebaseUser {
+        val result = auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+        val user = result.user ?: error("Google sign-in failed: user is null")
+        runCatching { ensureUserDocument(user, user.displayName ?: "") }
+        return user
+    }
+
+    /** True when the account can re-confirm with a password; Google-only accounts re-confirm with Google. */
+    val hasPassword: Boolean
+        get() = auth.currentUser?.providerData?.any { it.providerId == EmailAuthProvider.PROVIDER_ID } == true
+
+    fun passwordCredential(password: String): AuthCredential =
+        EmailAuthProvider.getCredential(requireUser().email ?: error("Account has no email"), password)
+
+    fun googleCredential(idToken: String): AuthCredential = GoogleAuthProvider.getCredential(idToken, null)
+
     suspend fun sendPasswordReset(email: String) {
         auth.sendPasswordResetEmail(email.trim()).await()
     }
@@ -93,12 +116,12 @@ object FirebaseRepository {
     /**
      * Permanently deletes the account: hosted meetups (with their comments and photos), the user's
      * RSVPs and comments elsewhere, the profile document, and finally the Auth account.
-     * Firebase requires a recent login for this, so the password is re-checked first.
+     * Firebase requires a recent login for this, so the user re-confirms first: [credential] is
+     * [passwordCredential] or [googleCredential].
      */
-    suspend fun deleteAccount(password: String) {
+    suspend fun deleteAccount(credential: AuthCredential) {
         val user = requireUser()
-        val email = user.email ?: error("Account has no email")
-        user.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
+        user.reauthenticate(credential).await()
         val uid = user.uid
 
         getHostedEvents(null).forEach { deleteEvent(it._id) }

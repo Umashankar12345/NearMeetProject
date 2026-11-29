@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.nearmeet.ui.components.BrandMark
+import com.nearmeet.ui.components.GoogleSignInSection
 import com.nearmeet.ui.theme.*
 import com.nearmeet.util.ValidationUtils
 
@@ -37,6 +38,7 @@ private const val MAX_NAME = 60
 @Composable
 fun SignupScreen(
     onSignupClick: (String, String, String) -> Unit,
+    onGoogleClick: () -> Unit,
     onNavigateToLogin: () -> Unit,
     isLoading: Boolean = false
 ) {
@@ -179,7 +181,11 @@ fun SignupScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(20.dp))
+
+        GoogleSignInSection(onClick = onGoogleClick, enabled = !isLoading)
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         TextButton(onClick = onNavigateToLogin, enabled = !isLoading) {
             Text(
