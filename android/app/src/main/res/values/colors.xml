@@ -1,0 +1,6 @@
+<resources>
+    <color name="nearmeet_background">#F8FAFC</color>
+    <!-- Splash colours: system splash uses the start colour; the in-app intro blends to the end colour. -->
+    <color name="nearmeet_splash">#4F46E5</color>
+    <color name="nearmeet_splash_end">#7C3AED</color>
+</resources>

@@ -19,7 +19,16 @@ data class Event(
     val description: String,
     val location: LocationData,
     val date_time: String,
-    val created_by: UserData
+    // Nullable because the creator may have been deleted (populate returns null).
+    val created_by: UserData?,
+    val tags: List<String>? = null,
+    val trending_badge: String? = "None",
+    val imageUrl: String? = null,
+    val venue_name: String? = null,
+    val address: String? = null,
+    val attendees_count: Int? = 0,
+    val hype_index: Int? = 85,
+    val price: String? = "Free"
 )
 
 data class LocationData(
@@ -38,5 +47,29 @@ data class EventCreateRequest(
     val description: String,
     val latitude: Double,
     val longitude: Double,
-    val date_time: String
+    val date_time: String,
+    val tags: List<String>? = null,
+    val venue_name: String? = null,
+    val address: String? = null,
+    val price: String? = "Free RSVP"
+)
+
+data class Comment(
+    val _id: String,
+    val text: String,
+    val user: UserData?,
+    val createdAt: String? = null
+)
+
+data class CommentCreateRequest(
+    val text: String
+)
+
+data class AiDescriptionRequest(
+    val title: String,
+    val context: String? = null
+)
+
+data class AiDescriptionResponse(
+    val description: String
 )

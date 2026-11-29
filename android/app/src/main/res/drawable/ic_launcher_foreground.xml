@@ -1,0 +1,16 @@
+<!--
+  NearMeet mark: a location pin with two overlapping rings cut out of it ("two people meeting
+  at a place"). The overlap is filled again by the even-odd rule, which gives the mark its
+  distinctive lens shape. Drawn on the 108dp adaptive-icon grid, inside the 66dp safe zone.
+  A single path, so it also works as the themed (monochrome) icon.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,86 C46.5,77.5 31,62.5 31,47 A23,23 0 0,1 77,47 C77,62.5 61.5,77.5 54,86 Z M39,47 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z M51,47 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z" />
+</vector>

@@ -11,6 +11,16 @@ local.properties
 *.iml
 .cxx/
 
+.kotlin/
+
+# Firebase config & service-account keys (download your own from the Firebase console)
+google-services.json
+**/serviceAccount*.json
+.firebase/
+
+# Claude Code local settings
+.claude/settings.local.json
+
 # Android SDK folders / tooling downloaded locally
 build-tools/
 emulator/

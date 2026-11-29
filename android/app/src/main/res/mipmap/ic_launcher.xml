@@ -1,0 +1,23 @@
+<!-- Legacy (pre-Android 8) icon: gradient rounded square with the NearMeet mark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M30,6h48a24,24 0 0,1 24,24v48a24,24 0 0,1 -24,24h-48a24,24 0 0,1 -24,-24v-48a24,24 0 0,1 24,-24z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="6" android:startY="6"
+                android:endX="102" android:endY="102"
+                android:startColor="#4338CA"
+                android:centerColor="#5B4CF0"
+                android:endColor="#7C3AED" />
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,86 C46.5,77.5 31,62.5 31,47 A23,23 0 0,1 77,47 C77,62.5 61.5,77.5 54,86 Z M39,47 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z M51,47 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z" />
+</vector>

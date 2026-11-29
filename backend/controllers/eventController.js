@@ -8,7 +8,8 @@ exports.createEvent = async (req, res) => {
     try {
         const { title, description, latitude, longitude, date_time } = req.body;
 
-        if (!title || !description || !latitude || !longitude || !date_time) {
+        // latitude/longitude can legitimately be 0, so check for missing values rather than falsy ones
+        if (!title || !description || latitude == null || longitude == null || !date_time) {
             return res.status(400).json({ message: 'Please provide all required fields' });
         }
         // Use Claude to auto-generate tags
