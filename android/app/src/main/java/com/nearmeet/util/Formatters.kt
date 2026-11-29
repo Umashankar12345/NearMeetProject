@@ -1,9 +1,14 @@
 package com.nearmeet.util
 
-import com.google.gson.JsonParser
-import retrofit2.Response
+import android.util.Patterns
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.google.firebase.firestore.FirebaseFirestoreException
 import java.io.IOException
-import java.net.SocketTimeoutException
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -60,6 +65,20 @@ object DateUtils {
         }
         return "$day · ${time(date)}"
     }
+
+    /** True when [date] falls on the coming (or current) Saturday/Sunday. */
+    fun isThisWeekend(date: Date, now: Date = Date()): Boolean {
+        val start = Calendar.getInstance().apply {
+            time = now
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            val dow = get(Calendar.DAY_OF_WEEK)
+            // Move back to Saturday if today is Sunday, otherwise forward to the next Saturday.
+            val delta = if (dow == Calendar.SUNDAY) -1 else Calendar.SATURDAY - dow
+            add(Calendar.DAY_OF_YEAR, delta)
+        }
+        val end = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 2) }
+        return date.time >= start.timeInMillis && date.time < end.timeInMillis
+    }
 }
 
 object DistanceUtils {
@@ -74,34 +93,46 @@ object DistanceUtils {
     }
 
     fun format(meters: Double): String = when {
-        meters < 1000 -> "${(meters / 10).toInt() * 10} m away"
+        meters < 1000 -> "${maxOf(10, (meters / 10).toInt() * 10)} m away"
         else -> String.format(Locale.getDefault(), "%.1f km away", meters / 1000)
+    }
+
+    /** Rough walking time at ~80 m per minute. */
+    fun walkingMinutes(meters: Double): Int = maxOf(1, Math.round(meters / 80.0).toInt())
+}
+
+/** Turns Firebase / network exceptions into messages a user can act on. */
+object ErrorUtils {
+    fun fromException(e: Throwable): String = when (e) {
+        is FirebaseNetworkException, is IOException ->
+            "Can't reach NearMeet right now. Check your internet connection."
+        is FirebaseAuthInvalidUserException -> when (e.errorCode) {
+            "ERROR_USER_DISABLED" -> "This account has been disabled."
+            else -> "No account found with that email."
+        }
+        is FirebaseAuthWeakPasswordException -> "Password is too weak. Use at least 6 characters."
+        is FirebaseAuthInvalidCredentialsException -> when (e.errorCode) {
+            "ERROR_INVALID_EMAIL" -> "That email address doesn't look right."
+            else -> "Incorrect email or password."
+        }
+        is FirebaseAuthUserCollisionException -> "An account with this email already exists. Try logging in."
+        is FirebaseTooManyRequestsException -> "Too many attempts. Please wait a minute and try again."
+        is FirebaseFirestoreException -> when (e.code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                "You don't have permission to do that. If this keeps happening, log out and back in."
+            FirebaseFirestoreException.Code.UNAVAILABLE ->
+                "Can't reach NearMeet right now. Check your internet connection."
+            FirebaseFirestoreException.Code.UNAUTHENTICATED -> "Your session has expired. Please log in again."
+            FirebaseFirestoreException.Code.NOT_FOUND -> "This event no longer exists."
+            else -> "Something went wrong (${e.code.name.lowercase()}). Please try again."
+        }
+        is NotSignedInException -> "Your session has expired. Please log in again."
+        else -> "Something unexpected happened. Please try again."
     }
 }
 
-object ErrorUtils {
-    /** Reads the backend's `{ "message": "..." }` body, falling back to a readable default. */
-    fun fromResponse(response: Response<*>, fallback: String, overrides: Map<Int, String> = emptyMap()): String {
-        overrides[response.code()]?.let { return it }
-        val serverMessage: String? = try {
-            response.errorBody()?.string()?.let { body ->
-                @Suppress("DEPRECATION")
-                JsonParser().parse(body).asJsonObject.get("message")?.asString
-            }
-        } catch (_: Exception) {
-            null
-        }
-        return when {
-            !serverMessage.isNullOrBlank() && response.code() < 500 -> serverMessage
-            response.code() == 401 -> "Your session has expired. Please log in again."
-            response.code() >= 500 -> "Something went wrong on our side. Please try again shortly."
-            else -> fallback
-        }
-    }
+class NotSignedInException : IllegalStateException("Not signed in")
 
-    fun fromException(e: Throwable): String = when (e) {
-        is SocketTimeoutException -> "The connection timed out. Check your internet and try again."
-        is IOException -> "Can't reach NearMeet right now. Check your internet connection."
-        else -> "Something unexpected happened. Please try again."
-    }
+object ValidationUtils {
+    fun isValidEmail(email: String) = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
 }

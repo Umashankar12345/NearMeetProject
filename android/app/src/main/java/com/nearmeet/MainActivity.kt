@@ -1,6 +1,10 @@
 package com.nearmeet
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,28 +29,83 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nearmeet.firebase.FirebaseRepository
 import com.nearmeet.models.Event
+import com.nearmeet.ui.components.FeedState
 import com.nearmeet.ui.components.NearMeetBottomBar
 import com.nearmeet.ui.components.NearMeetTopBar
 import com.nearmeet.ui.screens.*
 import com.nearmeet.ui.theme.NearMeetTheme
+import com.nearmeet.util.ErrorUtils
 import com.nearmeet.util.LatLng
 import com.nearmeet.util.LocationHelper
+import com.nearmeet.util.LocationStatus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private enum class Route { Login, Signup, Main, EventDetail, CreateMeetup }
 
-/** Screen state that survives configuration changes like screen rotation. */
+/** App-wide state that survives configuration changes. Owns the single nearby-events load. */
 class AppState : ViewModel() {
     var selectedEvent by mutableStateOf<Event?>(null)
     var activeTab by mutableStateOf("discover")
-    var userLocation by mutableStateOf(LocationHelper.DEFAULT)
-    var locationName by mutableStateOf("Locating...")
+    var userLocation by mutableStateOf<LatLng?>(null)
+    var locationStatus by mutableStateOf(LocationStatus.Locating)
+    var locationName by mutableStateOf("Locating…")
+    var feed by mutableStateOf(FeedState())
+        private set
+
+    private var loadJob: Job? = null
+
+    fun loadEvents() {
+        val loc = userLocation ?: return
+        if (FirebaseRepository.currentUser == null) return
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            feed = feed.copy(isLoading = true, error = null)
+            feed = try {
+                FeedState(events = FirebaseRepository.getNearbyEvents(loc.latitude, loc.longitude))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                feed.copy(isLoading = false, error = ErrorUtils.fromException(e))
+            }
+        }
+    }
+
+    /** Debug builds only: fills an empty database with sample meetups around the user. */
+    fun seedDemoEvents(onDone: (String) -> Unit) {
+        val loc = userLocation ?: return
+        viewModelScope.launch {
+            val msg = try {
+                val n = FirebaseRepository.seedDemoEvents(loc.latitude, loc.longitude)
+                loadEvents()
+                "Added $n demo meetups near you."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ErrorUtils.fromException(e)
+            }
+            onDone(msg)
+        }
+    }
+
+    fun clearSession() {
+        loadJob?.cancel()
+        selectedEvent = null
+        activeTab = "discover"
+        feed = FeedState()
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -75,23 +134,38 @@ fun NearMeetApp() {
     var isLoading by remember { mutableStateOf(false) }
 
     val appState: AppState = viewModel()
-    var selectedEvent by appState::selectedEvent
-    var activeTab by appState::activeTab
-    var userLocation by appState::userLocation
-    var locationName by appState::locationName
-
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showIntro by rememberSaveable { mutableStateOf(true) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
+    // Android stops showing the permission dialog after the user denies it twice ("don't ask again").
+    var permissionBlocked by rememberSaveable { mutableStateOf(false) }
+
+    fun showMessage(message: String) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     fun refreshLocation() {
+        if (!LocationHelper.hasPermission(context)) {
+            appState.locationStatus = LocationStatus.PermissionDenied
+            appState.locationName = "Location off"
+            return
+        }
         scope.launch {
+            if (appState.userLocation == null) appState.locationStatus = LocationStatus.Locating
             val loc = LocationHelper.currentLocation(context)
             if (loc != null) {
-                userLocation = loc
-                locationName = LocationHelper.getAddressName(context, loc.latitude, loc.longitude)
-            } else {
-                locationName = "Lower East Side, NYC"
+                val moved = appState.userLocation != loc
+                appState.userLocation = loc
+                appState.locationStatus = LocationStatus.Ready
+                if (moved || appState.feed.events.isEmpty()) appState.loadEvents()
+                appState.locationName = LocationHelper.getAddressName(context, loc.latitude, loc.longitude)
+            } else if (appState.userLocation == null) {
+                appState.locationStatus = LocationStatus.Unavailable
+                appState.locationName = "Location unavailable"
             }
         }
     }
@@ -99,7 +173,31 @@ fun NearMeetApp() {
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
+        if (!LocationHelper.hasPermission(context)) {
+            val activity = context as? Activity
+            permissionBlocked = activity != null && LocationHelper.PERMISSIONS.none {
+                ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
+            }
+        }
         refreshLocation()
+    }
+
+    fun enableLocation() {
+        when {
+            LocationHelper.hasPermission(context) -> {
+                if (appState.locationStatus == LocationStatus.Unavailable) {
+                    // Permission is fine, the device's location services are off.
+                    runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+                }
+                refreshLocation()
+            }
+            permissionBlocked -> runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                )
+            }
+            else -> permissionLauncher.launch(LocationHelper.PERMISSIONS)
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -110,17 +208,41 @@ fun NearMeetApp() {
         }
     }
 
-    fun signOut(message: String? = null) {
+    // Coming back from system settings: pick up a newly granted permission or enabled GPS.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && appState.locationStatus != LocationStatus.Ready &&
+                appState.locationStatus != LocationStatus.Locating
+            ) {
+                refreshLocation()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun onSignedIn() {
+        route = Route.Main
+        appState.loadEvents()
+    }
+
+    fun signOut() {
         FirebaseRepository.signOut()
-        selectedEvent = null
+        appState.clearSession()
         route = Route.Login
-        if (message != null) scope.launch { snackbarHostState.showSnackbar(message) }
+        showMessage("Logged out of NearMeet")
+    }
+
+    fun openEvent(event: Event) {
+        appState.selectedEvent = event
+        route = Route.EventDetail
     }
 
     BackHandler(enabled = route == Route.Signup) { route = Route.Login }
     BackHandler(enabled = route == Route.EventDetail || route == Route.CreateMeetup) { route = Route.Main }
 
-    val shownRoute = if (route == Route.EventDetail && selectedEvent == null) Route.Main else route
+    val shownRoute = if (route == Route.EventDetail && appState.selectedEvent == null) Route.Main else route
 
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
@@ -134,20 +256,27 @@ fun NearMeetApp() {
                         if (isLoading) return@LoginScreen
                         scope.launch {
                             isLoading = true
-                            val error = try {
+                            try {
                                 FirebaseRepository.signIn(email, password)
-                                route = Route.Main
-                                null
-                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                onSignedIn()
+                            } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                e.message ?: "Incorrect email or password."
+                                showMessage(ErrorUtils.fromException(e))
                             } finally {
                                 isLoading = false
                             }
-                            if (error != null) {
-                                snackbarHostState.currentSnackbarData?.dismiss()
-                                snackbarHostState.showSnackbar(error)
+                        }
+                    },
+                    onForgotPassword = { email ->
+                        scope.launch {
+                            try {
+                                FirebaseRepository.sendPasswordReset(email)
+                                showMessage("Password reset email sent to ${email.trim()}.")
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                showMessage(ErrorUtils.fromException(e))
                             }
                         }
                     },
@@ -159,20 +288,15 @@ fun NearMeetApp() {
                         if (isLoading) return@SignupScreen
                         scope.launch {
                             isLoading = true
-                            val error = try {
+                            try {
                                 FirebaseRepository.signUp(name, email, password)
-                                route = Route.Main
-                                null
-                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                onSignedIn()
+                            } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                e.message ?: "Could not create your account."
+                                showMessage(ErrorUtils.fromException(e))
                             } finally {
                                 isLoading = false
-                            }
-                            if (error != null) {
-                                snackbarHostState.currentSnackbarData?.dismiss()
-                                snackbarHostState.showSnackbar(error)
                             }
                         }
                     },
@@ -183,19 +307,17 @@ fun NearMeetApp() {
                     Scaffold(
                         topBar = {
                             NearMeetTopBar(
-                                currentLocation = locationName,
-                                onNotificationClick = {
-                                    scope.launch { snackbarHostState.showSnackbar("You're all caught up!") }
-                                },
-                                onProfileClick = {
-                                    signOut("Logged out of NearMeet")
-                                }
+                                currentLocation = appState.locationName,
+                                userName = FirebaseRepository.currentUserName,
+                                onLocationClick = { enableLocation() },
+                                onNotificationClick = { showMessage("No notifications yet.") },
+                                onProfileClick = { showSignOutDialog = true }
                             )
                         },
                         bottomBar = {
                             NearMeetBottomBar(
-                                currentTab = activeTab,
-                                onTabSelected = { activeTab = it },
+                                currentTab = appState.activeTab,
+                                onTabSelected = { appState.activeTab = it },
                                 onCreateClick = { route = Route.CreateMeetup }
                             )
                         }
@@ -205,48 +327,76 @@ fun NearMeetApp() {
                                 .fillMaxSize()
                                 .padding(innerPadding)
                         ) {
-                            when (activeTab) {
+                            when (appState.activeTab) {
                                 "radar" -> LiveRadarMapScreen(
-                                    userLocation = userLocation,
-                                    onNavigateToDetail = { event ->
-                                        selectedEvent = event
-                                        route = Route.EventDetail
-                                    }
+                                    feed = appState.feed,
+                                    userLocation = appState.userLocation,
+                                    locationStatus = appState.locationStatus,
+                                    onRetry = appState::loadEvents,
+                                    onEnableLocation = { enableLocation() },
+                                    onRecenter = { refreshLocation() },
+                                    onNavigateToDetail = ::openEvent
                                 )
                                 "hype" -> HypeRadarScreen(
-                                    userLocation = userLocation,
-                                    onNavigateToDetail = { event ->
-                                        selectedEvent = event
-                                        route = Route.EventDetail
-                                    }
+                                    feed = appState.feed,
+                                    locationStatus = appState.locationStatus,
+                                    onRetry = appState::loadEvents,
+                                    onEnableLocation = { enableLocation() },
+                                    onNavigateToDetail = ::openEvent
                                 )
+                                // TODO(phase 2): "saved" becomes the Profile tab (my events / my RSVPs).
                                 else -> DiscoverFeedScreen(
-                                    userLocation = userLocation,
-                                    onNavigateToDetail = { event ->
-                                        selectedEvent = event
-                                        route = Route.EventDetail
-                                    }
+                                    feed = appState.feed,
+                                    locationStatus = appState.locationStatus,
+                                    onRetry = appState::loadEvents,
+                                    onEnableLocation = { enableLocation() },
+                                    onSeedDemo = if (BuildConfig.DEBUG) {
+                                        { appState.seedDemoEvents(::showMessage) }
+                                    } else null,
+                                    onNavigateToDetail = ::openEvent
                                 )
                             }
                         }
                     }
                 }
-                Route.EventDetail -> selectedEvent?.let { event ->
+                Route.EventDetail -> appState.selectedEvent?.let { event ->
                     EventDetailsRsvpScreen(
                         event = event,
-                        onBack = { route = Route.Main }
+                        onBack = {
+                            route = Route.Main
+                            appState.loadEvents() // pick up RSVP / comment changes
+                        }
                     )
                 }
                 Route.CreateMeetup -> CreateMeetupScreen(
-                    userLocation = userLocation,
-                    locationName = locationName,
+                    userLocation = appState.userLocation,
+                    locationName = appState.locationName,
+                    onEnableLocation = { enableLocation() },
                     onMeetupCreated = {
                         route = Route.Main
-                        scope.launch { snackbarHostState.showSnackbar("Your meetup is now live on the radar.") }
+                        appState.loadEvents()
+                        showMessage("Your meetup is now live on the radar.")
                     },
                     onBack = { route = Route.Main }
                 )
             }
+        }
+
+        if (showSignOutDialog) {
+            AlertDialog(
+                onDismissRequest = { showSignOutDialog = false },
+                title = { Text("Log out?") },
+                text = { Text("You're signed in as ${FirebaseRepository.currentUser?.email ?: FirebaseRepository.currentUserName}.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showSignOutDialog = false
+                        signOut()
+                    }) { Text("Log out") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSignOutDialog = false }) { Text("Cancel") }
+                }
+            )
         }
 
         AnimatedVisibility(

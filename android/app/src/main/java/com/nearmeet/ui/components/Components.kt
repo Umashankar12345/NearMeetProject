@@ -25,6 +25,82 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.nearmeet.models.Event
 import com.nearmeet.ui.theme.*
+import com.nearmeet.util.DateUtils
+import com.nearmeet.util.DistanceUtils
+import com.nearmeet.util.LocationStatus
+
+/** "Today · 6:30 PM", or "Happening now" while the event is on. */
+fun eventWhen(event: Event): String {
+    if (event.isLive()) return "Happening now"
+    val date = event.startDate ?: return "Date to be announced"
+    return DateUtils.friendly(date)
+}
+
+/** Everything the event tabs need to know about the shared nearby-events load. */
+data class FeedState(
+    val events: List<Event> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null,
+)
+
+/**
+ * Shows the right message when there is nothing to list yet: no location, loading, an error with
+ * retry, or an empty result. Renders nothing when [feed] has events to show.
+ */
+@Composable
+fun FeedStateMessage(
+    feed: FeedState,
+    locationStatus: LocationStatus,
+    onRetry: () -> Unit,
+    onEnableLocation: () -> Unit,
+    emptyTitle: String,
+    emptyMessage: String,
+    modifier: Modifier = Modifier,
+    emptyActionLabel: String? = null,
+    onEmptyAction: (() -> Unit)? = null,
+) {
+    when {
+        locationStatus == LocationStatus.PermissionDenied -> StatusMessage(
+            icon = Icons.Default.LocationOff,
+            title = "Location is off",
+            message = "NearMeet needs your location to find meetups around you.",
+            actionLabel = "Allow location",
+            onAction = onEnableLocation,
+            modifier = modifier
+        )
+        locationStatus == LocationStatus.Unavailable -> StatusMessage(
+            icon = Icons.Default.LocationSearching,
+            title = "Can't find your location",
+            message = "Turn on location services (GPS) and try again.",
+            actionLabel = "Try again",
+            onAction = onEnableLocation,
+            modifier = modifier
+        )
+        locationStatus == LocationStatus.Locating || (feed.isLoading && feed.events.isEmpty()) -> Box(
+            modifier = modifier.fillMaxWidth().padding(32.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = ElectricIndigo)
+        }
+        feed.error != null && feed.events.isEmpty() -> StatusMessage(
+            icon = Icons.Default.CloudOff,
+            title = "Couldn't load meetups",
+            message = feed.error,
+            isError = true,
+            actionLabel = "Retry",
+            onAction = onRetry,
+            modifier = modifier
+        )
+        feed.events.isEmpty() -> StatusMessage(
+            icon = Icons.Default.EventBusy,
+            title = emptyTitle,
+            message = emptyMessage,
+            actionLabel = emptyActionLabel,
+            onAction = onEmptyAction,
+            modifier = modifier
+        )
+    }
+}
 
 @Composable
 fun PulsingDot(
@@ -127,7 +203,8 @@ fun FilterPill(
 
 @Composable
 fun NearMeetTopBar(
-    currentLocation: String = "Lower East Side, NYC",
+    currentLocation: String,
+    userName: String = "",
     onLocationClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onProfileClick: () -> Unit = {}
@@ -181,11 +258,12 @@ fun NearMeetTopBar(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 120.dp)
                     )
                     Icon(
-                        Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Change",
+                        Icons.Default.Refresh,
+                        contentDescription = "Refresh location",
                         tint = OutlineLight,
                         modifier = Modifier.size(14.dp)
                     )
@@ -210,31 +288,13 @@ fun NearMeetTopBar(
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(22.dp)
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .align(Alignment.TopEnd)
-                            .offset(x = (-4).dp, y = 4.dp)
-                            .clip(CircleShape)
-                            .background(CoralSunset)
-                    )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(ElectricIndigo)
-                        .clickable(onClick = onProfileClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "ME",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                Avatar(
+                    name = userName,
+                    size = 34.dp,
+                    modifier = Modifier.clickable(onClick = onProfileClick)
+                )
             }
         }
     }
@@ -391,48 +451,52 @@ fun NearMeetEventCard(
                     )
                 }
 
-                // Top Right: Bookmark button
-                Surface(
-                    color = Color.Black.copy(alpha = 0.4f),
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp)
-                ) {
-                    Icon(
-                        Icons.Outlined.BookmarkBorder,
-                        contentDescription = "Save",
-                        tint = Color.White,
+                // Top Right: live indicator
+                if (event.isLive()) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(9999.dp),
                         modifier = Modifier
-                            .padding(6.dp)
-                            .size(18.dp)
-                    )
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            PulsingDot(color = CoralSunset)
+                            Text("NOW", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
 
                 // Bottom Left distance pill
-                Surface(
-                    color = Color.Black.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(9999.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                event.distance_m?.let { meters ->
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(9999.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(10.dp)
                     ) {
-                        Icon(
-                            Icons.Default.NearMe,
-                            contentDescription = "Distance",
-                            tint = CoralSunset,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "0.4 mi away",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.NearMe,
+                                contentDescription = "Distance",
+                                tint = CoralSunset,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = DistanceUtils.format(meters),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White
+                            )
+                        }
                     }
                 }
             }
@@ -444,7 +508,7 @@ fun NearMeetEventCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val displayTags = event.tags?.take(2) ?: listOf("Meetup", "Social")
+                    val displayTags = event.tags.orEmpty().take(2)
                     displayTags.forEach { tag ->
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -499,7 +563,7 @@ fun NearMeetEventCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = event.date_time.take(16).replace("T", " "),
+                            text = eventWhen(event),
                             style = MaterialTheme.typography.bodySmall,
                             color = OutlineLight
                         )
@@ -509,7 +573,10 @@ fun NearMeetEventCard(
                         text = "By ${event.created_by?.name ?: "Host"}",
                         style = MaterialTheme.typography.labelMedium,
                         color = ElectricIndigoDark,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp)
                     )
                 }
             }

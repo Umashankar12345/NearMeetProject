@@ -1,71 +1,147 @@
 package com.nearmeet.ui.screens
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.nearmeet.firebase.FirebaseRepository
+import com.nearmeet.models.Categories
 import com.nearmeet.models.EventCreateRequest
-import com.nearmeet.ui.components.HypeBadge
+import com.nearmeet.ui.components.Avatar
+import com.nearmeet.ui.components.InfoBanner
+import com.nearmeet.ui.components.PickerField
 import com.nearmeet.ui.components.PulsingDot
 import com.nearmeet.ui.theme.*
+import com.nearmeet.util.DateUtils
+import com.nearmeet.util.ErrorUtils
 import com.nearmeet.util.LatLng
-import com.nearmeet.util.LocationHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Calendar
+import java.util.Date
+import java.util.TimeZone
 
-@OptIn(ExperimentalLayoutApi::class)
+private const val MODE_INSTANT = "instant"
+private const val MODE_PLANNED = "planned"
+private const val TITLE_MIN = 3
+private const val TITLE_MAX = 80
+private const val DESC_MIN = 10
+private const val DESC_MAX = 2000
+private const val MAX_CATEGORIES = 2
+private val INSTANT_OPTIONS = listOf(30, 60, 120, 180) // minutes from now
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun CreateMeetupScreen(
-    userLocation: LatLng = LocationHelper.DEFAULT,
-    locationName: String = "Nearby",
+    userLocation: LatLng?,
+    locationName: String,
+    onEnableLocation: () -> Unit,
     onMeetupCreated: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var meetupMode by remember { mutableStateOf("instant") } // instant or planned
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var selectedCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var venueName by remember { mutableStateOf("") }
-    var dateTime by remember { mutableStateOf("2026-11-26T19:00:00Z") }
-    var isGeneratingAi by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var meetupMode by rememberSaveable { mutableStateOf(MODE_INSTANT) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var selectedCategories by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var venueName by rememberSaveable { mutableStateOf("") }
+    var instantMinutes by rememberSaveable { mutableStateOf(60) }
+    var plannedDateUtc by rememberSaveable { mutableStateOf<Long?>(null) } // DatePicker gives UTC midnight
+    var plannedHour by rememberSaveable { mutableStateOf<Int?>(null) }
+    var plannedMinute by rememberSaveable { mutableStateOf(0) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
     var isPublishing by remember { mutableStateOf(false) }
 
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val categoryList = listOf(
-        "Drinks & Social",
-        "Coffee & Work",
-        "Active & Sports",
-        "Foodies",
-        "Live Music",
-        "Art & Design"
-    )
+    val startMillis: Long? = when (meetupMode) {
+        MODE_INSTANT -> roundUpToFiveMinutes(System.currentTimeMillis() + instantMinutes * 60_000L)
+        else -> plannedDateUtc?.let { day -> plannedHour?.let { h -> combineLocal(day, h, plannedMinute) } }
+    }
+
+    val titleError = when {
+        !submitted -> null
+        title.trim().length < TITLE_MIN -> "Give it a title (at least $TITLE_MIN characters)"
+        else -> null
+    }
+    val descriptionError = when {
+        !submitted -> null
+        description.trim().length < DESC_MIN -> "Tell people a bit more (at least $DESC_MIN characters)"
+        else -> null
+    }
+    val timeError = when {
+        !submitted || meetupMode == MODE_INSTANT -> null
+        plannedDateUtc == null -> "Pick a date"
+        plannedHour == null -> "Pick a start time"
+        startMillis != null && startMillis < System.currentTimeMillis() + 5 * 60_000L -> "Pick a time in the future"
+        else -> null
+    }
+
+    fun publish() {
+        submitted = true
+        val loc = userLocation
+        val start = startMillis
+        val valid = title.trim().length >= TITLE_MIN && description.trim().length >= DESC_MIN &&
+            start != null && start >= System.currentTimeMillis() + (if (meetupMode == MODE_INSTANT) 0 else 5 * 60_000L)
+        if (!valid || loc == null || start == null) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(if (loc == null) "Turn on location to place your meetup." else "Please fix the highlighted fields.")
+            }
+            return
+        }
+        coroutineScope.launch {
+            isPublishing = true
+            try {
+                FirebaseRepository.createEvent(
+                    EventCreateRequest(
+                        title = title,
+                        description = description,
+                        latitude = loc.latitude,
+                        longitude = loc.longitude,
+                        startMillis = start,
+                        tags = selectedCategories.map(Categories::tagFor),
+                        venue_name = venueName.trim().ifBlank { null },
+                        address = locationName.takeIf { it.isNotBlank() && !it.startsWith("Locating") },
+                    )
+                )
+                onMeetupCreated()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar("Couldn't publish your meetup. ${ErrorUtils.fromException(e)}")
+            } finally {
+                isPublishing = false
+            }
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-                shadowElevation = 2.dp
-            ) {
+            Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f), shadowElevation = 2.dp) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -74,97 +150,43 @@ fun CreateMeetupScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        IconButton(onClick = onBack) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconButton(onClick = onBack, enabled = !isPublishing) {
                             Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                         }
                         Text(
-                            text = "Create Event",
+                            text = "Create Meetup",
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold
                         )
                     }
-
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(ElectricIndigo),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "ME",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Avatar(name = FirebaseRepository.currentUserName, size = 34.dp)
                 }
             }
         },
         bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 8.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
+                        .imePadding()
                         .padding(16.dp)
                 ) {
                     Button(
-                        onClick = {
-                            if (title.isBlank()) {
-                                coroutineScope.launch { snackbarHostState.showSnackbar("Please enter a title") }
-                                return@Button
-                            }
-
-                            coroutineScope.launch {
-                                isPublishing = true
-                                try {
-                                    val req = EventCreateRequest(
-                                        title = title,
-                                        description = description,
-                                        latitude = userLocation.latitude,
-                                        longitude = userLocation.longitude,
-                                        date_time = dateTime,
-                                        tags = selectedCategories.map { it.trim().lowercase() },
-                                        venue_name = venueName.ifBlank { locationName },
-                                        address = locationName
-                                    )
-                                    val uid = FirebaseRepository.currentUserId ?: ""
-                                    val uName = FirebaseRepository.currentUserName ?: "Host"
-                                    FirebaseRepository.createEvent(req, uid, uName)
-                                    onMeetupCreated()
-                                } catch (e: Exception) {
-                                    onMeetupCreated() // fallback navigate
-                                } finally {
-                                    isPublishing = false
-                                }
-                            }
-                        },
+                        onClick = { publish() },
                         colors = ButtonDefaults.buttonColors(containerColor = ElectricIndigo),
                         shape = RoundedCornerShape(9999.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp),
-                        enabled = !isPublishing
+                        enabled = !isPublishing && userLocation != null
                     ) {
                         if (isPublishing) {
-                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                         } else {
-                            Text(
-                                text = "Publish Meetup",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text("Publish Meetup", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -179,319 +201,321 @@ fun CreateMeetupScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Progress & Context Header Bar
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        PulsingDot(color = ElectricIndigo)
-                        Text(
-                            text = "NEW MEETUP",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = OutlineLight,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Text(
-                        text = "Step 1 of 3",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ElectricIndigoDark,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PulsingDot(color = ElectricIndigo)
+                Text("NEW MEETUP", style = MaterialTheme.typography.labelSmall, color = OutlineLight, fontWeight = FontWeight.Bold)
+            }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Vibe & Basics",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "33%",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = OutlineLight
-                    )
-                }
-
-                LinearProgressIndicator(
-                    progress = { 0.33f },
-                    color = ElectricIndigo,
-                    trackColor = SurfaceContainerHighLight,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(CircleShape)
+            if (userLocation == null) {
+                InfoBanner(
+                    icon = Icons.Default.LocationOff,
+                    text = "Meetups are pinned where you are. Turn on location to publish.",
+                    actionLabel = "Enable",
+                    onAction = onEnableLocation
                 )
             }
 
-            // Meetup Mode Switcher (2-Card Selector)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Instant Mode
-                val isInstant = meetupMode == "instant"
-                Surface(
-                    color = if (isInstant) ElectricIndigo else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { meetupMode = "instant" }
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isInstant) Color.White.copy(alpha = 0.2f) else SurfaceContainerHighLight),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.Bolt,
-                                    contentDescription = null,
-                                    tint = if (isInstant) Color.White else OnSurfaceLight,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            HypeBadge(text = "Hyped", badgeType = "Hyped")
+            // Mode
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ModeCard(
+                    selected = meetupMode == MODE_INSTANT,
+                    icon = Icons.Default.Bolt,
+                    title = "Instant Meetup",
+                    subtitle = "Starts within the next 3 hours.",
+                    onClick = { meetupMode = MODE_INSTANT },
+                    modifier = Modifier.weight(1f)
+                )
+                ModeCard(
+                    selected = meetupMode == MODE_PLANNED,
+                    icon = Icons.Default.CalendarToday,
+                    title = "Planned Event",
+                    subtitle = "Pick a future date and time.",
+                    onClick = { meetupMode = MODE_PLANNED },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // When
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("When")
+                if (meetupMode == MODE_INSTANT) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        INSTANT_OPTIONS.forEach { mins ->
+                            SelectChip(
+                                label = if (mins < 60) "In $mins min" else "In ${mins / 60} h",
+                                selected = instantMinutes == mins,
+                                onClick = { instantMinutes = mins }
+                            )
                         }
-
-                        Text(
-                            text = "Instant Meetup",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (isInstant) Color.White else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
+                    }
+                    startMillis?.let {
+                        Text("Starts ${DateUtils.friendly(Date(it))}", style = MaterialTheme.typography.bodySmall, color = OutlineLight)
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PickerField(
+                            label = "Date",
+                            value = plannedDateUtc?.let { utcDayToLocalLabel(it) },
+                            placeholder = "Choose date",
+                            icon = Icons.Default.CalendarToday,
+                            onClick = { showDatePicker = true },
+                            modifier = Modifier.weight(1f)
                         )
-
-                        Text(
-                            text = "Starting within 3 hours. Blasts nearby radar.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (isInstant) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant
+                        PickerField(
+                            label = "Start time",
+                            value = plannedHour?.let { h -> DateUtils.time(Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, plannedMinute) }.time) },
+                            placeholder = "Choose time",
+                            icon = Icons.Default.Schedule,
+                            onClick = { showTimePicker = true },
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                }
-
-                // Planned Mode
-                val isPlanned = meetupMode == "planned"
-                Surface(
-                    color = if (isPlanned) ElectricIndigo else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { meetupMode = "planned" }
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isPlanned) Color.White.copy(alpha = 0.2f) else SurfaceContainerHighLight),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.CalendarToday,
-                                    contentDescription = null,
-                                    tint = if (isPlanned) Color.White else OnSurfaceLight,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Surface(
-                                color = SurfaceContainerHighLight,
-                                shape = RoundedCornerShape(9999.dp)
-                            ) {
-                                Text(
-                                    text = "RSVP",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = OnSurfaceLight,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = "Planned Event",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (isPlanned) Color.White else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Text(
-                            text = "Future date, curated guest list & alerts.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (isPlanned) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    if (timeError != null) ErrorText(timeError)
                 }
             }
 
-            // What's happening? Title & AI Generator Button
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "What's happening?",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Surface(
-                        color = SurfaceContainerHighLight,
-                        shape = RoundedCornerShape(9999.dp),
-                        modifier = Modifier.clickable {
-                            coroutineScope.launch {
-                                isGeneratingAi = true
-                                kotlinx.coroutines.delay(600)
-                                val vibeCategories = if (selectedCategories.isNotEmpty()) selectedCategories.joinToString(", ") else "casual hangout"
-                                val targetTitle = title.ifBlank { "Social Gathering" }
-                                description = "Join us for an exciting $targetTitle! Expect a high-vibe atmosphere focused on $vibeCategories in Lower Manhattan. Bring great energy, meet awesome people, and make memorable connections."
-                                isGeneratingAi = false
-                                snackbarHostState.showSnackbar("AI description generated!")
-                            }
-                        }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = ElectricIndigoDark,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = if (isGeneratingAi) "Writing..." else "Generate with AI",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ElectricIndigoDark,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
+            // Title
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SectionLabel("What's happening?")
                 OutlinedTextField(
                     value = title,
-                    onValueChange = { title = it },
-                    placeholder = { Text("e.g. Casual Sunset Gathering & Board Games") },
+                    onValueChange = { title = it.take(TITLE_MAX) },
+                    placeholder = { Text("e.g. Sunset board games in the park") },
+                    isError = titleError != null,
+                    supportingText = { Text(titleError ?: "${title.length}/$TITLE_MAX") },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
             }
 
-            // Description Box
+            // Description
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Description",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold
-                )
-
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SectionLabel("Description")
+                    // Placeholder text from a template. TODO(phase 3): call the AI server instead.
+                    TextButton(onClick = {
+                        description = suggestDescription(title, selectedCategories, venueName.ifBlank { locationName })
+                    }) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Suggest", fontWeight = FontWeight.Bold)
+                    }
+                }
                 OutlinedTextField(
                     value = description,
-                    onValueChange = { description = it },
-                    placeholder = { Text("Describe the meetup vibe, details, what to bring...") },
+                    onValueChange = { description = it.take(DESC_MAX) },
+                    placeholder = { Text("Describe the vibe, details, what to bring...") },
+                    isError = descriptionError != null,
+                    supportingText = descriptionError?.let { { Text(it) } },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(110.dp)
+                    minLines = 4,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
-            // Choose Category & Vibe (Pick up to 2)
+            // Categories
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Choose Category & Vibe",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Pick up to 2",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OutlineLight
-                    )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    SectionLabel("Category & Vibe")
+                    Text("Pick up to $MAX_CATEGORIES", style = MaterialTheme.typography.bodySmall, color = OutlineLight)
                 }
-
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    categoryList.forEach { cat ->
-                        val isSelected = selectedCategories.contains(cat)
-                        Surface(
-                            color = if (isSelected) ElectricIndigo else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(9999.dp),
-                            modifier = Modifier.clickable {
-                                selectedCategories = if (isSelected) {
-                                    selectedCategories - cat
-                                } else {
-                                    if (selectedCategories.size < 2) selectedCategories + cat else selectedCategories
-                                }
+                    Categories.all.forEach { cat ->
+                        val isSelected = cat in selectedCategories
+                        SelectChip(
+                            label = cat,
+                            selected = isSelected,
+                            enabled = isSelected || selectedCategories.size < MAX_CATEGORIES,
+                            onClick = {
+                                selectedCategories = if (isSelected) selectedCategories - cat else selectedCategories + cat
                             }
-                        ) {
-                            Text(
-                                text = cat,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            )
-                        }
+                        )
                     }
                 }
             }
 
-            // Venue & Location
+            // Venue
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Location & Venue",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold
-                )
-
+                SectionLabel("Venue (optional)")
                 OutlinedTextField(
                     value = venueName,
-                    onValueChange = { venueName = it },
-                    placeholder = { Text("Venue name or address") },
-                    leadingIcon = {
-                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = CoralSunset)
-                    },
+                    onValueChange = { venueName = it.take(80) },
+                    placeholder = { Text("e.g. Central Library steps") },
+                    leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null, tint = CoralSunset) },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
+                // TODO(phase 2): let the host drop the pin on a map instead.
+                Text(
+                    text = if (userLocation != null) "The pin goes at your current location ($locationName)." else "Location needed to place the pin.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OutlineLight
+                )
             }
         }
     }
+
+    if (showDatePicker) {
+        val todayUtc = remember { todayAsUtcMidnight() }
+        val dateState = rememberDatePickerState(
+            initialSelectedDateMillis = plannedDateUtc ?: todayUtc,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= todayUtc
+            }
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    plannedDateUtc = dateState.selectedDateMillis
+                    showDatePicker = false
+                    if (plannedHour == null) showTimePicker = true
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
+        ) {
+            DatePicker(state = dateState)
+        }
+    }
+
+    if (showTimePicker) {
+        val timeState = rememberTimePickerState(
+            initialHour = plannedHour ?: 19,
+            initialMinute = plannedMinute,
+            is24Hour = DateFormat.is24HourFormat(context)
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Start time") },
+            text = { TimePicker(state = timeState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    plannedHour = timeState.hour
+                    plannedMinute = timeState.minute
+                    showTimePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun ModeCard(
+    selected: Boolean,
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = if (selected) ElectricIndigo else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) Color.White.copy(alpha = 0.2f) else SurfaceContainerHighLight),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = if (selected) Color.White else OnSurfaceLight, modifier = Modifier.size(18.dp))
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (selected) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
+    Surface(
+        color = when {
+            selected -> ElectricIndigo
+            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.6f else 0.3f)
+        },
+        shape = RoundedCornerShape(9999.dp),
+        modifier = Modifier.clickable(enabled = enabled, onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = when {
+                selected -> Color.White
+                enabled -> MaterialTheme.colorScheme.onSurface
+                else -> OutlineLight
+            },
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun ErrorText(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 4.dp))
+}
+
+private fun roundUpToFiveMinutes(millis: Long): Long {
+    val step = 5 * 60_000L
+    return ((millis + step - 1) / step) * step
+}
+
+/** Today's local calendar date, expressed the way DatePicker stores dates (UTC midnight). */
+private fun todayAsUtcMidnight(): Long {
+    val local = Calendar.getInstance()
+    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
+    }.timeInMillis
+}
+
+/** Combines a DatePicker day (UTC midnight) with a local wall-clock time. */
+private fun combineLocal(utcDay: Long, hour: Int, minute: Int): Long {
+    val day = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcDay }
+    return Calendar.getInstance().apply {
+        clear()
+        set(day.get(Calendar.YEAR), day.get(Calendar.MONTH), day.get(Calendar.DAY_OF_MONTH), hour, minute)
+    }.timeInMillis
+}
+
+private fun utcDayToLocalLabel(utcDay: Long): String = DateUtils.fullDate(Date(combineLocal(utcDay, 12, 0)))
+
+private fun suggestDescription(title: String, categories: List<String>, place: String): String {
+    val what = title.trim().ifBlank { "a relaxed get-together" }
+    val vibe = if (categories.isEmpty()) "good company" else categories.joinToString(" and ") { it.lowercase() }
+    val where = place.takeIf { it.isNotBlank() && !it.startsWith("Locating") && !it.startsWith("Location") }
+        ?.let { " near $it" } ?: ""
+    return "Join us for $what$where! Expect $vibe, friendly faces and an easy-going atmosphere. " +
+        "Everyone's welcome. Come solo or bring a friend."
 }

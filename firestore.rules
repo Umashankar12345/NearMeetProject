@@ -1,0 +1,105 @@
+rules_version = '2';
+
+// NearMeet Firestore rules. They mirror what FirebaseRepository.kt writes.
+// Deploy: firebase deploy --only firestore   (or paste into Console > Firestore > Rules)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // ── Users ───────────────────────────────────────────────────────────
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.uid == uid;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // ── Events ──────────────────────────────────────────────────────────
+    match /events/{eventId} {
+
+      function validContent(d) {
+        return d.title is string && d.title.size() >= 3 && d.title.size() <= 80
+          && d.description is string && d.description.size() >= 10 && d.description.size() <= 2000
+          && d.latitude is number && d.latitude >= -90 && d.latitude <= 90
+          && d.longitude is number && d.longitude >= -180 && d.longitude <= 180
+          && d.date_time is string
+          && d.tags is list && d.tags.size() <= 5;
+      }
+
+      // The new hype score stays in 0..100 and moves by at most [lo, hi] from the old one.
+      function hypeMovedBy(lo, hi) {
+        let before = resource.data.hype_index;
+        let after = request.resource.data.hype_index;
+        return after is int && after >= 0 && after <= 100
+          && after >= before + lo && after <= before + hi;
+      }
+
+      // Any signed-in user may add or remove *only themselves* from the attendee list.
+      function isRsvpToggle() {
+        let before = resource.data.attendees.toSet();
+        let after = request.resource.data.attendees.toSet();
+        let me = [request.auth.uid].toSet();
+        return changed().hasOnly(['attendees', 'attendees_count', 'hype_index'])
+          && request.resource.data.attendees.size() == after.size() // no duplicates
+          && request.resource.data.attendees_count == request.resource.data.attendees.size()
+          && ((after.difference(before) == me && before.difference(after).size() == 0)
+              || (before.difference(after) == me && after.difference(before).size() == 0))
+          && hypeMovedBy(-2, 3);
+      }
+
+      // Posting a comment bumps hype by exactly one point.
+      function isCommentBump() {
+        return changed().hasOnly(['hype_index']) && hypeMovedBy(1, 1);
+      }
+
+      // Hosts may edit their event's details, but not counters, attendees or ownership.
+      function isHostEdit() {
+        return resource.data.created_by_id == request.auth.uid
+          && !changed().hasAny(['created_by_id', 'attendees', 'attendees_count', 'hype_index',
+                                'trending_badge', 'createdAt', 'id'])
+          && validContent(request.resource.data);
+      }
+
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.created_by_id == request.auth.uid
+        && request.resource.data.id == eventId
+        && validContent(request.resource.data)
+        && request.resource.data.attendees == []
+        && request.resource.data.attendees_count == 0
+        && request.resource.data.hype_index == 75
+        && request.resource.data.trending_badge == 'None';
+
+      allow update: if signedIn() && (isRsvpToggle() || isCommentBump() || isHostEdit());
+
+      allow delete: if signedIn() && resource.data.created_by_id == request.auth.uid;
+
+      // ── Comments ──────────────────────────────────────────────────────
+      match /comments/{commentId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && exists(/databases/$(database)/documents/events/$(eventId))
+          && request.resource.data.keys().hasOnly(['text', 'userId', 'userName', 'createdAt'])
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 500
+          && request.resource.data.userName is string && request.resource.data.userName.size() <= 60
+          && request.resource.data.createdAt is timestamp;
+        allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+      }
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

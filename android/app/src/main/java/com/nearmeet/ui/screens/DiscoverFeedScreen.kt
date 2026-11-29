@@ -6,382 +6,312 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.nearmeet.firebase.FirebaseRepository
+import com.nearmeet.models.Categories
 import com.nearmeet.models.Event
 import com.nearmeet.ui.components.*
 import com.nearmeet.ui.theme.*
-import com.nearmeet.util.LatLng
-import com.nearmeet.util.LocationHelper
-import kotlinx.coroutines.launch
+import com.nearmeet.util.DistanceUtils
+import com.nearmeet.util.LocationStatus
 
+private const val CHIP_TRENDING = "Trending"
+private const val CHIP_SOON = "Starting Soon"
+private const val SOON_WINDOW_MS = 3 * 60 * 60 * 1000L
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiscoverFeedScreen(
-    userLocation: LatLng = LocationHelper.DEFAULT,
+    feed: FeedState,
+    locationStatus: LocationStatus,
+    onRetry: () -> Unit,
+    onEnableLocation: () -> Unit,
+    onSeedDemo: (() -> Unit)?,
     onNavigateToDetail: (Event) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedFilterChip by remember { mutableStateOf("Trending Today") }
-    var events by remember { mutableStateOf<List<Event>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    val coroutineScope = rememberCoroutineScope()
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedChip by rememberSaveable { mutableStateOf(CHIP_TRENDING) }
+    val chips = remember { listOf(CHIP_TRENDING, CHIP_SOON) + Categories.all }
 
-    val filterChips = listOf(
-        "Trending Today",
-        "Starting Soon",
-        "Casual Meetups",
-        "Live Music & DJ",
-        "Fitness & Run",
-        "Creative Workshops"
-    )
-
-    LaunchedEffect(userLocation) {
-        isLoading = true
-        coroutineScope.launch {
-            try {
-                events = FirebaseRepository.getNearbyEvents(userLocation.latitude, userLocation.longitude)
-            } catch (e: Exception) {
-                events = emptyList()
-                errorMessage = e.localizedMessage
-            } finally {
-                isLoading = false
+    val now = System.currentTimeMillis()
+    val filtered = remember(feed.events, searchQuery, selectedChip) {
+        val q = searchQuery.trim().lowercase()
+        feed.events
+            .filter { e ->
+                q.isEmpty() || listOfNotNull(e.title, e.description, e.venue_name, e.address)
+                    .any { it.lowercase().contains(q) } || e.tags.orEmpty().any { it.contains(q) }
             }
-        }
+            .filter { e ->
+                when (selectedChip) {
+                    CHIP_TRENDING, CHIP_SOON -> true
+                    else -> Categories.tagFor(selectedChip) in e.tags.orEmpty()
+                }
+            }
+            .let { list ->
+                if (selectedChip == CHIP_SOON) list.sortedBy { it.startDate?.time ?: Long.MAX_VALUE } else list
+            }
     }
+    val isBrowsingDefault = selectedChip == CHIP_TRENDING && searchQuery.isBlank()
+    val startingSoon = feed.events.filter { e ->
+        val start = e.startDate?.time ?: return@filter false
+        e.isLive(now) || start - now in 0..SOON_WINDOW_MS
+    }
+    val topPick = feed.events.firstOrNull() // already sorted by hype
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 90.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    PullToRefreshBox(
+        isRefreshing = feed.isLoading && feed.events.isNotEmpty(),
+        onRefresh = onRetry,
+        modifier = modifier.fillMaxSize()
     ) {
-        // Search & Filter Capsule
-        item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(9999.dp),
-                shadowElevation = 1.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Search,
-                        contentDescription = "Search",
-                        tint = OutlineLight,
-                        modifier = Modifier.size(20.dp)
-                    )
-
-                    TextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = {
-                            Text(
-                                "Rooftop parties, run clubs, indie gigs...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = OutlineLight
-                            )
-                        },
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        ),
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
-
-                    Icon(
-                        Icons.Default.Mic,
-                        contentDescription = "Voice",
-                        tint = OutlineLight,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clickable { }
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(ElectricIndigo)
-                            .clickable { },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Tune,
-                            contentDescription = "Tune",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Quick Horizontal Filter Chips
-        item {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(filterChips) { chip ->
-                    FilterPill(
-                        label = chip,
-                        isSelected = selectedFilterChip == chip,
-                        onClick = { selectedFilterChip = chip }
-                    )
-                }
-            }
-        }
-
-        // AI Vibe Match Card
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(ElectricIndigo, CoralSunsetDark, AmberGoldDark)
-                        )
-                    )
-                    .padding(18.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            color = Color.White.copy(alpha = 0.2f),
-                            shape = RoundedCornerShape(9999.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "AI VIBE MATCH • FRIDAY DROP",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = if (events.isNotEmpty()) "${events.size} Active Meetups" else "Live Radar",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.85f)
-                        )
-                    }
-
-                    Text(
-                        text = "Speakeasy Vinyl & High Energy",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        text = "Based on community momentum and active RSVP rates, discovering trending hotspots in Lower Manhattan.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.9f)
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Ludlow, Orchard & Bowery",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AmberGoldContainer,
-                            fontWeight = FontWeight.Medium
-                        )
-
-                        TextButton(
-                            onClick = {
-                                if (events.isNotEmpty()) onNavigateToDetail(events.first())
-                            }
-                        ) {
-                            Text(
-                                text = "Explore →",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Loading state
-        if (isLoading) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = ElectricIndigo)
-                }
-            }
-        }
-
-        // Empty state when no events returned
-        if (events.isEmpty() && !isLoading) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(bottom = 90.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Search
             item {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(9999.dp),
+                    shadowElevation = 1.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 20.dp)
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
                 ) {
-                    Column(
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Search, contentDescription = null, tint = OutlineLight, modifier = Modifier.size(20.dp))
+                        TextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = {
+                                Text("Search meetups, venues, tags…", style = MaterialTheme.typography.bodyMedium, color = OutlineLight)
+                            },
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                disabledContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent
+                            ),
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search", tint = OutlineLight)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Filter chips
+            item {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(chips) { chip ->
+                        FilterPill(label = chip, isSelected = selectedChip == chip, onClick = { selectedChip = chip })
+                    }
+                }
+            }
+
+            // Load failed but older results are still on screen.
+            if (feed.error != null && feed.events.isNotEmpty()) {
+                item {
+                    InfoBanner(
+                        icon = Icons.Default.CloudOff,
+                        text = feed.error,
+                        actionLabel = "Retry",
+                        onAction = onRetry,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+            }
+
+            // Location / loading / error / empty states
+            item {
+                FeedStateMessage(
+                    feed = feed,
+                    locationStatus = locationStatus,
+                    onRetry = onRetry,
+                    onEnableLocation = onEnableLocation,
+                    emptyTitle = "No meetups nearby yet",
+                    emptyMessage = "Nothing is happening within 10 km right now. Tap + to host the first one!",
+                    emptyActionLabel = onSeedDemo?.let { "Add demo meetups (debug)" },
+                    onEmptyAction = onSeedDemo
+                )
+            }
+
+            if (feed.events.isNotEmpty()) {
+                // Top pick: the most hyped meetup nearby
+                if (isBrowsingDefault && topPick != null) {
+                    item { TopPickCard(event = topPick, total = feed.events.size, onClick = { onNavigateToDetail(topPick) }) }
+                }
+
+                // Starting soon carousel
+                if (isBrowsingDefault && startingSoon.isNotEmpty()) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PulsingDot(color = CoralSunset)
+                                Text(
+                                    text = "Happening Soon",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                items(startingSoon, key = { it._id }) { event ->
+                                    NearMeetEventCard(
+                                        event = event,
+                                        onClick = { onNavigateToDetail(event) },
+                                        modifier = Modifier.width(280.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Default.EventBusy,
-                            contentDescription = null,
-                            tint = OutlineLight,
-                            modifier = Modifier.size(36.dp)
-                        )
                         Text(
-                            text = "No Events Discovered Yet",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            text = when {
+                                searchQuery.isNotBlank() -> "Results"
+                                selectedChip == CHIP_TRENDING -> "Popular Near You"
+                                else -> selectedChip
+                            },
+                            style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "No meetups found around this area. Try adjusting your filters or create a new meetup!",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            text = "${filtered.size} meetup${if (filtered.size == 1) "" else "s"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OutlineLight
                         )
+                    }
+                }
+
+                if (filtered.isEmpty()) {
+                    item {
+                        StatusMessage(
+                            icon = Icons.Default.SearchOff,
+                            title = "No matches",
+                            message = "Try a different search or filter.",
+                            actionLabel = "Clear filters",
+                            onAction = { searchQuery = ""; selectedChip = CHIP_TRENDING }
+                        )
+                    }
+                }
+
+                items(filtered, key = { it._id }) { event ->
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        NearMeetEventCard(event = event, onClick = { onNavigateToDetail(event) })
                     }
                 }
             }
         }
+    }
+}
 
-        // Section: Happening Right Now (Horizontal Carousel)
-        if (events.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+@Composable
+private fun TopPickCard(event: Event, total: Int, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(ElectricIndigo, CoralSunsetDark, AmberGoldDark)))
+            .clickable(onClick = onClick)
+            .padding(18.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(color = Color.White.copy(alpha = 0.2f), shape = RoundedCornerShape(9999.dp)) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            PulsingDot(color = CoralSunset)
-                            Text(
-                                text = "Happening Right Now",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        Text(
-                            text = "< 0.8 mi",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = ElectricIndigoDark,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        items(events) { event ->
-                            NearMeetEventCard(
-                                event = event,
-                                onClick = { onNavigateToDetail(event) },
-                                modifier = Modifier.width(280.dp)
-                            )
-                        }
+                        Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Text("TOP PICK NEAR YOU", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
+                Text(
+                    text = "$total active meetup${if (total == 1) "" else "s"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.85f)
+                )
             }
 
-            // Section: Popular Near You (Vertical List)
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Popular Near You",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "See All",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ElectricIndigoDark,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            items(events) { event ->
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    NearMeetEventCard(
-                        event = event,
-                        onClick = { onNavigateToDetail(event) }
-                    )
-                }
+            Text(
+                text = event.title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${eventWhen(event)} · ${event.attendees_count} going · ${event.hype_index}% hype",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.9f)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = listOfNotNull(event.venue_name, event.distance_m?.let { DistanceUtils.format(it) }).joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AmberGoldContainer,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("Explore →", color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
     }

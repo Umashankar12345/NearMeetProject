@@ -1,5 +1,9 @@
 package com.nearmeet.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.CalendarContract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,7 +13,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,42 +21,119 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.nearmeet.firebase.FirebaseRepository
 import com.nearmeet.models.Comment
 import com.nearmeet.models.Event
 import com.nearmeet.models.UserData
-import com.nearmeet.ui.components.HypeBadge
-import com.nearmeet.ui.components.PulsingDot
+import com.nearmeet.ui.components.*
 import com.nearmeet.ui.theme.*
+import com.nearmeet.util.DateUtils
+import com.nearmeet.util.DistanceUtils
+import com.nearmeet.util.ErrorUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EventDetailsRsvpScreen(
     event: Event,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var isBookmarked by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     var isRsvped by remember { mutableStateOf(false) }
+    var rsvpKnown by remember { mutableStateOf(false) }
+    var rsvpInFlight by remember { mutableStateOf(false) }
+    var goingCount by remember { mutableStateOf(event.attendees_count) }
     var comments by remember { mutableStateOf<List<Comment>>(emptyList()) }
+    var commentsLoading by remember { mutableStateOf(true) }
+    var commentsError by remember { mutableStateOf<String?>(null) }
     var commentInput by remember { mutableStateOf("") }
+    var sendingComment by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val isHost = event.created_by?._id == FirebaseRepository.currentUserId
+    val ended = event.hasEnded()
+
+    fun loadComments() {
+        coroutineScope.launch {
+            commentsLoading = true
+            commentsError = null
+            try {
+                comments = FirebaseRepository.getComments(event._id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                commentsError = ErrorUtils.fromException(e)
+            } finally {
+                commentsLoading = false
+            }
+        }
+    }
 
     LaunchedEffect(event._id) {
-        coroutineScope.launch {
+        launch {
             try {
-                val uid = FirebaseRepository.currentUserId
-                if (uid != null) {
-                    isRsvped = FirebaseRepository.isRsvped(event._id, uid)
-                }
-                comments = FirebaseRepository.getComments(event._id)
+                isRsvped = FirebaseRepository.isRsvped(event._id)
+                rsvpKnown = true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                comments = emptyList()
+                snackbarHostState.showSnackbar(ErrorUtils.fromException(e))
+            }
+        }
+        loadComments()
+    }
+
+    fun toggleRsvp() {
+        if (rsvpInFlight) return
+        coroutineScope.launch {
+            rsvpInFlight = true
+            try {
+                val result = FirebaseRepository.toggleRsvp(event._id)
+                isRsvped = result.isGoing
+                rsvpKnown = true
+                goingCount = result.attendeesCount
+                snackbarHostState.showSnackbar(if (result.isGoing) "RSVP confirmed! See you there." else "RSVP cancelled.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar("Couldn't update your RSVP. ${ErrorUtils.fromException(e)}")
+            } finally {
+                rsvpInFlight = false
+            }
+        }
+    }
+
+    fun sendComment() {
+        val text = commentInput.trim()
+        if (text.isEmpty() || sendingComment) return
+        val pending = Comment(
+            _id = "pending_${System.currentTimeMillis()}",
+            text = text,
+            user = UserData(FirebaseRepository.currentUserId ?: "", FirebaseRepository.currentUserName, ""),
+            createdAt = "Sending…"
+        )
+        comments = listOf(pending) + comments
+        commentInput = ""
+        coroutineScope.launch {
+            sendingComment = true
+            try {
+                val saved = FirebaseRepository.addComment(event._id, text)
+                comments = comments.map { if (it._id == pending._id) saved else it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Roll back and give the text back so nothing the user typed is lost.
+                comments = comments.filterNot { it._id == pending._id }
+                if (commentInput.isEmpty()) commentInput = text
+                snackbarHostState.showSnackbar("Comment not posted. ${ErrorUtils.fromException(e)}")
+            } finally {
+                sendingComment = false
             }
         }
     }
@@ -87,22 +167,8 @@ fun EventDetailsRsvpScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        IconButton(onClick = { isBookmarked = !isBookmarked }) {
-                            Icon(
-                                if (isBookmarked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                contentDescription = "Bookmark",
-                                tint = CoralSunset
-                            )
-                        }
-                        IconButton(onClick = {
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar("Share link copied to clipboard!")
-                            }
-                        }) {
-                            Icon(Icons.Default.Share, contentDescription = "Share")
-                        }
+                    IconButton(onClick = { shareEvent(context, event) }) {
+                        Icon(Icons.Default.Share, contentDescription = "Share")
                     }
                 }
             }
@@ -121,58 +187,40 @@ fun EventDetailsRsvpScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = event.price ?: "Free RSVP",
+                            text = event.price ?: "Free",
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = "Instant Confirmation",
+                            text = if (isHost) "You're the host" else "Hosted by ${event.created_by?.name ?: "a NearMeet member"}",
                             style = MaterialTheme.typography.bodySmall,
                             color = OutlineLight
                         )
                     }
 
                     Button(
-                        onClick = {
-                            val uid = FirebaseRepository.currentUserId ?: return@Button
-                            coroutineScope.launch {
-                                try {
-                                    val rsvpedNow = FirebaseRepository.rsvpEvent(event._id, uid)
-                                    isRsvped = rsvpedNow
-                                    snackbarHostState.showSnackbar(
-                                        if (rsvpedNow) "RSVP Confirmed! See you there." else "RSVP Cancelled."
-                                    )
-                                } catch (e: Exception) {
-                                    isRsvped = !isRsvped
-                                    snackbarHostState.showSnackbar("RSVP updated.")
-                                }
-                            }
-                        },
+                        onClick = { toggleRsvp() },
+                        enabled = rsvpKnown && !rsvpInFlight && !ended,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isRsvped) CoralSunset else ElectricIndigo
                         ),
                         shape = RoundedCornerShape(9999.dp),
                         modifier = Modifier.height(48.dp)
                     ) {
-                        if (isRsvped) {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "You're Going",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
+                        when {
+                            rsvpInFlight || !rsvpKnown -> CircularProgressIndicator(
+                                color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp)
                             )
-                        } else {
-                            Text(
-                                text = "RSVP Now",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
+                            ended -> Text("Event ended", fontWeight = FontWeight.Bold)
+                            isRsvped -> {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("You're Going", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                            else -> Text("RSVP Now", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -182,21 +230,18 @@ fun EventDetailsRsvpScreen(
         LazyColumn(
             modifier = modifier
                 .fillMaxSize()
-                .padding(paddingValues),
+                .padding(paddingValues)
+                .imePadding(),
             contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Hero Media Section with Overlay Badges
+            // Hero
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(260.dp)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(ElectricIndigoDark, CoralSunsetDark, SurfaceDark)
-                            )
-                        )
+                        .background(Brush.linearGradient(listOf(ElectricIndigoDark, CoralSunsetDark, SurfaceDark)))
                 ) {
                     if (!event.imageUrl.isNullOrBlank()) {
                         AsyncImage(
@@ -206,19 +251,12 @@ fun EventDetailsRsvpScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
-
-                    // Scrim
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))
-                                )
-                            )
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
                     )
 
-                    // Top Left Status Badge
                     Surface(
                         color = Color.Black.copy(alpha = 0.5f),
                         shape = RoundedCornerShape(9999.dp),
@@ -231,64 +269,46 @@ fun EventDetailsRsvpScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            PulsingDot(color = CoralSunset)
+                            val live = event.isLive()
+                            if (live) PulsingDot(color = CoralSunset)
                             Text(
-                                text = "LIVE EVENT",
+                                text = when {
+                                    live -> "HAPPENING NOW"
+                                    ended -> "ENDED"
+                                    else -> "UPCOMING"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = CoralSunset,
+                                color = if (live) CoralSunset else Color.White,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
 
-                    // Bottom Floating Badges
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(14.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        HypeBadge(text = "${event.hype_index ?: 80}% Hype", badgeType = "Hyped")
-                        Surface(
-                            color = Color.Black.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(9999.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Default.Place, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-                                Text(
-                                    text = "0.4 mi away",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White
-                                )
-                            }
+                        HypeBadge(text = "${event.hype_index}% Hype", badgeType = "Hyped")
+                        event.distance_m?.let { meters ->
+                            HeroPill(icon = Icons.Default.Place, text = DistanceUtils.format(meters))
                         }
-                        Surface(
-                            color = AmberGoldContainer,
-                            shape = RoundedCornerShape(9999.dp)
-                        ) {
+                        Surface(color = AmberGoldContainer, shape = RoundedCornerShape(9999.dp)) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(Icons.Default.Group, contentDescription = null, tint = AmberGoldDark, modifier = Modifier.size(12.dp))
-                                Text(
-                                    text = "${event.attendees_count} Going",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = AmberGoldDark,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Text("$goingCount Going", style = MaterialTheme.typography.labelSmall, color = AmberGoldDark, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
             }
 
-            // Title & Primary Tags
+            // Title & tags
             item {
                 Column(
                     modifier = Modifier
@@ -297,23 +317,10 @@ fun EventDetailsRsvpScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (!event.tags.isNullOrEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            event.tags.forEach { tag ->
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(9999.dp)
-                                ) {
-                                    Text(
-                                        text = tag,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ElectricIndigoDark,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            event.tags.forEach { TagChip(tag = it) }
                         }
                     }
-
                     Text(
                         text = event.title,
                         style = MaterialTheme.typography.headlineLarge,
@@ -323,173 +330,41 @@ fun EventDetailsRsvpScreen(
                 }
             }
 
-            // Date & Calendar Card
+            // Date
             item {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Surface(
-                                color = ElectricIndigoContainer,
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        Icons.Default.CalendarToday,
-                                        contentDescription = null,
-                                        tint = ElectricIndigoDark,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-
-                            Column {
-                                Text(
-                                    text = "Date & Time",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = event.date_time,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                val start = event.startDate
+                InfoCard(
+                    icon = Icons.Default.CalendarToday,
+                    title = eventWhen(event),
+                    subtitle = start?.let { "${DateUtils.fullDate(it)} · ${DateUtils.time(it)}" } ?: "Time to be announced",
+                    trailing = if (start != null && !ended) {
+                        {
+                            IconButton(onClick = { addToCalendar(context, event) }) {
+                                Icon(Icons.Default.EditCalendar, contentDescription = "Add to calendar", tint = ElectricIndigo)
                             }
                         }
-
-                        IconButton(onClick = {}) {
-                            Icon(
-                                Icons.Default.EditCalendar,
-                                contentDescription = "Add to Calendar",
-                                tint = ElectricIndigo
-                            )
-                        }
-                    }
-                }
+                    } else null
+                )
             }
 
-            // Location & Directions Card
+            // Location
             item {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(ElectricIndigo.copy(alpha = 0.15f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Default.LocationOn,
-                                        contentDescription = null,
-                                        tint = ElectricIndigo,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-
-                                Column {
-                                    Text(
-                                        text = event.venue_name ?: "Local Venue",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = event.address ?: "Nearby",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                color = SurfaceContainerHighLight,
-                                shape = RoundedCornerShape(9999.dp)
-                            ) {
-                                Text(
-                                    text = "Nearby",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ElectricIndigoDark,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-
-                        // Mini Map Directions Banner
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(60.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(SurfaceContainerDark, ElectricIndigoDark)
-                                    )
-                                )
-                        ) {
-                            Surface(
-                                color = Color.Black.copy(alpha = 0.7f),
-                                shape = RoundedCornerShape(9999.dp),
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .padding(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.DirectionsWalk,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "Get Directions",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White
-                                    )
-                                }
-                            }
+                InfoCard(
+                    icon = Icons.Default.LocationOn,
+                    title = event.venue_name ?: "Meetup spot",
+                    subtitle = listOfNotNull(event.address, event.distance_m?.let { DistanceUtils.format(it) }).joinToString(" · ")
+                        .ifBlank { "See map for directions" },
+                    trailing = {
+                        TextButton(onClick = { openWalkingDirections(context, event) }) {
+                            Icon(Icons.Default.DirectionsWalk, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Directions")
                         }
                     }
-                }
+                )
             }
 
-            // Description Section
+            // Description
             item {
                 Column(
                     modifier = Modifier
@@ -497,21 +372,16 @@ fun EventDetailsRsvpScreen(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Text("About This Meetup", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "About This Meetup",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = event.description,
+                        text = event.description.ifBlank { "The host hasn't added a description yet." },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            // Community Buzz & Comments
+            // Comments header + input
             item {
                 Column(
                     modifier = Modifier
@@ -519,24 +389,15 @@ fun EventDetailsRsvpScreen(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Community Buzz (${comments.size})",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
-                        )
-                        HypeBadge(text = "Active Buzz", badgeType = "Hyped")
-                    }
-
-                    // Comment Input Bar
+                    Text(
+                        text = "Community Buzz (${comments.size})",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(9999.dp),
+                        shape = RoundedCornerShape(24.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -545,10 +406,8 @@ fun EventDetailsRsvpScreen(
                         ) {
                             TextField(
                                 value = commentInput,
-                                onValueChange = { commentInput = it },
-                                placeholder = {
-                                    Text("Add to the discussion...", style = MaterialTheme.typography.bodyMedium)
-                                },
+                                onValueChange = { commentInput = it.take(FirebaseRepository.MAX_COMMENT_LENGTH) },
+                                placeholder = { Text("Add to the discussion...", style = MaterialTheme.typography.bodyMedium) },
                                 colors = TextFieldDefaults.colors(
                                     focusedContainerColor = Color.Transparent,
                                     unfocusedContainerColor = Color.Transparent,
@@ -557,65 +416,44 @@ fun EventDetailsRsvpScreen(
                                     unfocusedIndicatorColor = Color.Transparent
                                 ),
                                 modifier = Modifier.weight(1f),
-                                singleLine = true
+                                maxLines = 4
                             )
-
-                            IconButton(
-                                onClick = {
-                                    if (commentInput.isNotBlank()) {
-                                        val newComment = Comment(
-                                            _id = "temp_${System.currentTimeMillis()}",
-                                            text = commentInput,
-                                            user = UserData("u_me", "You", ""),
-                                            createdAt = "Just now"
-                                        )
-                                        comments = listOf(newComment) + comments
-                                        val toSend = commentInput
-                                        commentInput = ""
-
-                                        coroutineScope.launch {
-                                            try {
-                                                val uid = FirebaseRepository.currentUserId ?: ""
-                                                val uname = FirebaseRepository.currentUserName ?: "Meeter"
-                                                FirebaseRepository.addComment(event._id, toSend, uid, uname)
-                                            } catch (e: Exception) {
-                                                // Kept locally
-                                            }
-                                        }
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    Icons.Default.Send,
-                                    contentDescription = "Send",
-                                    tint = ElectricIndigo
-                                )
+                            IconButton(onClick = { sendComment() }, enabled = commentInput.isNotBlank() && !sendingComment) {
+                                Icon(Icons.Default.Send, contentDescription = "Send", tint = ElectricIndigo)
                             }
                         }
                     }
                 }
             }
 
-            // Empty comments state
-            if (comments.isEmpty()) {
-                item {
-                    Box(
+            when {
+                commentsLoading && comments.isEmpty() -> item {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = ElectricIndigo, modifier = Modifier.size(28.dp))
+                    }
+                }
+                commentsError != null && comments.isEmpty() -> item {
+                    InfoBanner(
+                        icon = Icons.Default.CloudOff,
+                        text = commentsError ?: "",
+                        actionLabel = "Retry",
+                        onAction = { loadComments() },
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+                comments.isEmpty() -> item {
+                    Text(
+                        text = "No comments yet. Be the first to start the hype!",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OutlineLight,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "No comments yet. Be the first to start the hype!",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OutlineLight
-                        )
-                    }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
                 }
             }
 
-            // Comments List
-            items(comments) { comment ->
+            items(comments, key = { it._id }) { comment ->
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
                     shape = RoundedCornerShape(12.dp),
@@ -623,32 +461,104 @@ fun EventDetailsRsvpScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = comment.user?.name ?: "Meeter",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ElectricIndigoDark,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = comment.createdAt ?: "Recently",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = OutlineLight
-                            )
+                    Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Avatar(name = comment.user?.name ?: "", size = 30.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    text = comment.user?.name ?: "Meeter",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ElectricIndigoDark,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(comment.createdAt ?: "", style = MaterialTheme.typography.bodySmall, color = OutlineLight)
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(comment.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = comment.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun HeroPill(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+    Surface(color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(9999.dp)) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+            Text(text, style = MaterialTheme.typography.labelSmall, color = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun InfoCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(ElectricIndigo.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = ElectricIndigo, modifier = Modifier.size(20.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            trailing?.invoke()
+        }
+    }
+}
+
+private fun shareEvent(context: Context, event: Event) {
+    val mapsLink = "https://www.google.com/maps/search/?api=1&query=${event.latitude},${event.longitude}"
+    val text = buildString {
+        append(event.title)
+        append(" — ").append(eventWhen(event))
+        event.venue_name?.let { append(" at ").append(it) }
+        append("\n").append(mapsLink)
+        append("\n\nFound on NearMeet")
+    }
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, event.title)
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    runCatching { context.startActivity(Intent.createChooser(send, "Share meetup")) }
+}
+
+private fun addToCalendar(context: Context, event: Event) {
+    val start = event.startDate?.time ?: return
+    val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).apply {
+        putExtra(CalendarContract.Events.TITLE, event.title)
+        putExtra(CalendarContract.Events.DESCRIPTION, event.description)
+        putExtra(CalendarContract.Events.EVENT_LOCATION, listOfNotNull(event.venue_name, event.address).joinToString(", "))
+        putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+        putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + Event.DURATION_MS)
+    }
+    runCatching { context.startActivity(intent) }
 }

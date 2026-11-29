@@ -10,18 +10,20 @@ import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 data class LatLng(val latitude: Double, val longitude: Double)
 
-object LocationHelper {
-    /** Default fallback when location is denied or unavailable. */
-    val DEFAULT = LatLng(40.718, -73.987)
+enum class LocationStatus { Locating, Ready, PermissionDenied, Unavailable }
 
-    fun getAddressName(context: Context, lat: Double, lng: Double): String {
-        return try {
+object LocationHelper {
+    /** Human-readable area name. Geocoder does blocking network I/O, so this runs on [Dispatchers.IO]. */
+    suspend fun getAddressName(context: Context, lat: Double, lng: Double): String = withContext(Dispatchers.IO) {
+        try {
             val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
             @Suppress("DEPRECATION")
             val list = geocoder.getFromLocation(lat, lng, 1)

@@ -1,6 +1,7 @@
 package com.nearmeet.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,122 +12,111 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nearmeet.firebase.FirebaseRepository
 import com.nearmeet.models.Event
 import com.nearmeet.ui.components.*
 import com.nearmeet.ui.theme.*
+import com.nearmeet.util.DistanceUtils
 import com.nearmeet.util.LatLng
-import com.nearmeet.util.LocationHelper
-import kotlinx.coroutines.launch
+import com.nearmeet.util.LocationStatus
+import kotlin.math.cos
 
+private data class RangeFilter(val label: String, val meters: Double)
+
+private val RANGES = listOf(
+    RangeFilter("All (10 km)", 10_000.0),
+    RangeFilter("< 500 m", 500.0),
+    RangeFilter("< 1 km", 1_000.0),
+    RangeFilter("< 2 km", 2_000.0),
+)
+
+private const val MAX_PINS = 8
+
+/**
+ * Radar-style overview: pins sit at each meetup's real direction and (scaled) distance from you.
+ * TODO(phase 2): replace with a real Google Map (maps-compose) once the Maps API key is set up.
+ */
 @Composable
 fun LiveRadarMapScreen(
-    userLocation: LatLng = LocationHelper.DEFAULT,
+    feed: FeedState,
+    userLocation: LatLng?,
+    locationStatus: LocationStatus,
+    onRetry: () -> Unit,
+    onEnableLocation: () -> Unit,
+    onRecenter: () -> Unit,
     onNavigateToDetail: (Event) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedFilter by remember { mutableStateOf("Within 500m") }
-    var isHeatmapActive by remember { mutableStateOf(true) }
-    var selectedPinIndex by remember { mutableStateOf(0) }
-    var events by remember { mutableStateOf<List<Event>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
-    val coroutineScope = rememberCoroutineScope()
+    var rangeIndex by rememberSaveable { mutableStateOf(0) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val range = RANGES[rangeIndex]
 
-    val filterOptions = listOf("Within 500m", "1 mi", "Walking Only", "Biking")
-
-    // Fetch dynamic nearby events from Firebase
-    LaunchedEffect(userLocation) {
-        isLoading = true
-        coroutineScope.launch {
-            try {
-                events = FirebaseRepository.getNearbyEvents(userLocation.latitude, userLocation.longitude)
-            } catch (e: Exception) {
-                events = emptyList()
-            } finally {
-                isLoading = false
-            }
-        }
+    val inRange = remember(feed.events, rangeIndex) {
+        feed.events.filter { (it.distance_m ?: Double.MAX_VALUE) <= range.meters }
     }
-
-    val currentEvent = events.getOrNull(selectedPinIndex) ?: events.firstOrNull()
-
-    // Pin offset positions for radar mapping
-    val pinOffsets = listOf(
-        Pair(90.dp, (-70).dp),
-        Pair((-95).dp, (-120).dp),
-        Pair(40.dp, 110.dp),
-        Pair((-70).dp, 60.dp),
-        Pair(110.dp, 40.dp)
-    )
+    val pins = inRange.take(MAX_PINS)
+    val currentEvent = pins.firstOrNull { it._id == selectedId } ?: pins.firstOrNull()
+    val radarRadius = 150.dp
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(SurfaceDark)
     ) {
-        // Radar/Map Background Visualization
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            ElectricIndigoDark.copy(alpha = 0.5f),
-                            SurfaceDark
-                        ),
-                        radius = 900f
-                    )
-                )
+                .background(Brush.radialGradient(listOf(ElectricIndigoDark.copy(alpha = 0.5f), SurfaceDark), radius = 900f))
         ) {
-            // Concentric Radar Circles
-            Box(
+            // Rings at 100%, 66% and 33% of the selected range
+            listOf(1f, 0.66f, 0.33f).forEach { f ->
+                Box(
+                    modifier = Modifier
+                        .size(radarRadius * 2 * f)
+                        .align(Alignment.Center)
+                        .border(1.dp, CoralSunset.copy(alpha = 0.25f + 0.3f * (1 - f)), CircleShape)
+                )
+            }
+            Text(
+                text = range.label.substringAfter("< ").substringAfter("(").removeSuffix(")"),
+                fontSize = 10.sp,
+                color = CoralSunset.copy(alpha = 0.7f),
                 modifier = Modifier
-                    .size(340.dp)
                     .align(Alignment.Center)
-                    .border(1.dp, CoralSunset.copy(alpha = 0.3f), CircleShape)
-            )
-            Box(
-                modifier = Modifier
-                    .size(220.dp)
-                    .align(Alignment.Center)
-                    .border(1.5.dp, ElectricIndigo.copy(alpha = 0.45f), CircleShape)
-            )
-            Box(
-                modifier = Modifier
-                    .size(110.dp)
-                    .align(Alignment.Center)
-                    .background(CoralSunset.copy(alpha = 0.15f), CircleShape)
-                    .border(1.5.dp, CoralSunset.copy(alpha = 0.7f), CircleShape)
+                    .offset(y = -radarRadius - 8.dp)
             )
 
-            // Dynamic Interactive Hotspot Pins from Backend
-            if (events.isNotEmpty()) {
-                events.take(pinOffsets.size).forEachIndexed { index, event ->
-                    val (offsetX, offsetY) = pinOffsets[index]
+            if (userLocation != null) {
+                pins.forEach { event ->
+                    // Equirectangular projection is accurate enough at city scale.
+                    val east = (event.longitude - userLocation.longitude) * 111_320 * cos(Math.toRadians(userLocation.latitude))
+                    val north = (event.latitude - userLocation.latitude) * 110_540
+                    val scale = (radarRadius.value / range.meters).toFloat()
                     MapPinItem(
                         title = event.title,
-                        subtitle = "${event.hype_index ?: 80}% Hype",
-                        isSelected = selectedPinIndex == index,
+                        subtitle = event.distance_m?.let { DistanceUtils.format(it).removeSuffix(" away") } ?: "",
+                        isSelected = event._id == currentEvent?._id,
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .offset(x = offsetX, y = offsetY),
-                        onClick = { selectedPinIndex = index }
+                            .offset(x = (east * scale).toFloat().dp, y = (-north * scale).toFloat().dp),
+                        onClick = { selectedId = event._id }
                     )
                 }
             }
 
-            // User location blue dot
+            // You
             Box(
                 modifier = Modifier
                     .size(18.dp)
@@ -137,28 +127,23 @@ fun LiveRadarMapScreen(
             )
         }
 
-        // Top Floating Filter Bar
+        // Top filter bar
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(filterOptions) { opt ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(RANGES.size) { i ->
                     FilterPill(
-                        label = opt,
-                        isSelected = selectedFilter == opt,
-                        onClick = { selectedFilter = opt },
-                        icon = if (opt.contains("500m")) Icons.Default.Place else null
+                        label = RANGES[i].label,
+                        isSelected = rangeIndex == i,
+                        onClick = { rangeIndex = i; selectedId = null },
+                        icon = if (i == 0) Icons.Default.Place else null
                     )
                 }
             }
-
-            // Live Flow Banner
             Surface(
                 color = SurfaceContainerLowestLight.copy(alpha = 0.9f),
                 shape = RoundedCornerShape(9999.dp),
@@ -171,14 +156,11 @@ fun LiveRadarMapScreen(
                 ) {
                     PulsingDot(color = CoralSunset)
                     Text(
-                        text = "HEATMAP: LIVE FLOW",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = OnSurfaceLight,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(text = "|", color = OutlineLight)
-                    Text(
-                        text = if (events.isNotEmpty()) "${events.size} meetups active" else "Radar scanning",
+                        text = when {
+                            feed.isLoading -> "Scanning…"
+                            inRange.size > MAX_PINS -> "Showing top $MAX_PINS of ${inRange.size} meetups"
+                            else -> "${inRange.size} meetup${if (inRange.size == 1) "" else "s"} in range"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = ElectricIndigoDark,
                         fontWeight = FontWeight.ExtraBold
@@ -187,161 +169,122 @@ fun LiveRadarMapScreen(
             }
         }
 
-        // Right Rail Floating Controls
-        Column(
+        // Recenter
+        Surface(
+            color = ElectricIndigo,
+            shape = CircleShape,
+            shadowElevation = 4.dp,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(end = 16.dp)
+                .size(44.dp)
+                .clickable(onClick = onRecenter)
         ) {
-            FloatingMapButton(
-                icon = Icons.Default.ViewInAr,
-                isActive = false,
-                onClick = {}
-            )
-            FloatingMapButton(
-                icon = Icons.Default.LocalFireDepartment,
-                isActive = isHeatmapActive,
-                activeColor = CoralSunset,
-                onClick = { isHeatmapActive = !isHeatmapActive }
-            )
-            FloatingMapButton(
-                icon = Icons.Default.Layers,
-                isActive = false,
-                onClick = {}
-            )
-            FloatingMapButton(
-                icon = Icons.Default.MyLocation,
-                isActive = true,
-                activeColor = ElectricIndigo,
-                onClick = {}
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.MyLocation, contentDescription = "Refresh my location", tint = Color.White, modifier = Modifier.size(20.dp))
+            }
         }
 
-        // Bottom Selected Event Preview Card or Empty State
-        if (currentEvent != null) {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                shadowElevation = 12.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .clickable { onNavigateToDetail(currentEvent) }
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    // Drag handle
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp, 4.dp)
-                            .clip(CircleShape)
-                            .background(OutlineVariantLight)
-                            .align(Alignment.CenterHorizontally)
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        HypeBadge(
-                            text = currentEvent.trending_badge ?: "Trending",
-                            badgeType = currentEvent.trending_badge ?: "Trending"
-                        )
-                        Text(
-                            text = "${currentEvent.hype_index ?: 80}% Hype Index",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = ElectricIndigoDark,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = currentEvent.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Text(
-                        text = currentEvent.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { onNavigateToDetail(currentEvent) },
-                            colors = ButtonDefaults.buttonColors(containerColor = ElectricIndigo),
-                            shape = RoundedCornerShape(9999.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("View Details & RSVP", fontWeight = FontWeight.Bold)
-                        }
-
-                        OutlinedButton(
-                            onClick = {},
-                            shape = RoundedCornerShape(9999.dp)
-                        ) {
-                            Icon(Icons.Default.DirectionsWalk, contentDescription = "Walk")
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("5 min")
-                        }
-                    }
-                }
+        // Bottom sheet: selected meetup, or the reason there is none
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+        ) {
+            if (currentEvent != null) {
+                SelectedEventSheet(currentEvent, onOpen = { onNavigateToDetail(currentEvent) })
+            } else if (feed.events.isNotEmpty()) {
+                StatusMessage(
+                    icon = Icons.Default.Radar,
+                    title = "Nothing this close",
+                    message = "No meetups within ${range.label.removePrefix("< ")}. Try a wider range.",
+                    actionLabel = "Show all",
+                    onAction = { rangeIndex = 0 }
+                )
+            } else {
+                FeedStateMessage(
+                    feed = feed,
+                    locationStatus = locationStatus,
+                    onRetry = onRetry,
+                    onEnableLocation = onEnableLocation,
+                    emptyTitle = "No Active Meetups Nearby",
+                    emptyMessage = "Be the first to host a meetup and light up the radar in this area."
+                )
             }
-        } else if (!isLoading) {
-            // Clean empty state card when no events found
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                shadowElevation = 12.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
+        }
+    }
+}
+
+@Composable
+private fun SelectedEventSheet(event: Event, onOpen: () -> Unit) {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(16.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp, 4.dp)
+                .clip(CircleShape)
+                .background(OutlineVariantLight)
+                .align(Alignment.CenterHorizontally)
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(eventWhen(event), style = MaterialTheme.typography.labelMedium, color = OutlineLight)
+            Text(
+                text = "${event.hype_index}% Hype · ${event.attendees_count} going",
+                style = MaterialTheme.typography.labelMedium,
+                color = ElectricIndigoDark,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(event.title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            text = event.description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onOpen,
+                colors = ButtonDefaults.buttonColors(containerColor = ElectricIndigo),
+                shape = RoundedCornerShape(9999.dp),
+                modifier = Modifier.weight(1f)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Text("View Details & RSVP", fontWeight = FontWeight.Bold)
+            }
+            event.distance_m?.let { meters ->
+                OutlinedButton(
+                    onClick = { openWalkingDirections(context, event) },
+                    shape = RoundedCornerShape(9999.dp)
                 ) {
-                    Icon(
-                        Icons.Default.Radar,
-                        contentDescription = null,
-                        tint = ElectricIndigo,
-                        modifier = Modifier.size(36.dp)
-                    )
-                    Text(
-                        text = "No Active Meetups Nearby",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Be the first to host a meetup and illuminate the radar in this area.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
+                    Icon(Icons.Default.DirectionsWalk, contentDescription = "Walking directions")
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("${DistanceUtils.walkingMinutes(meters)} min")
                 }
             }
         }
     }
+}
+
+/** Opens Google Maps (or any maps app) with walking directions to the event. */
+internal fun openWalkingDirections(context: android.content.Context, event: Event) {
+    val uri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${event.latitude},${event.longitude}&travelmode=walking")
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
 }
 
 @Composable
@@ -359,7 +302,9 @@ private fun MapPinItem(
         modifier = modifier.clickable(onClick = onClick)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier
+                .widthIn(max = 120.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -367,40 +312,14 @@ private fun MapPinItem(
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isSelected) Color.White else OnSurfaceLight,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
                 fontSize = 9.sp,
                 color = if (isSelected) Color.White.copy(alpha = 0.9f) else CoralSunset,
                 fontWeight = FontWeight.ExtraBold
-            )
-        }
-    }
-}
-
-@Composable
-private fun FloatingMapButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    isActive: Boolean,
-    modifier: Modifier = Modifier,
-    activeColor: Color = ElectricIndigo,
-    onClick: () -> Unit
-) {
-    Surface(
-        color = if (isActive) activeColor else SurfaceContainerLowestLight.copy(alpha = 0.9f),
-        shape = CircleShape,
-        shadowElevation = 4.dp,
-        modifier = modifier
-            .size(44.dp)
-            .clickable(onClick = onClick)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isActive) Color.White else OnSurfaceLight,
-                modifier = Modifier.size(20.dp)
             )
         }
     }
