@@ -8,7 +8,8 @@ Discover and host meetups happening around you. Android app built with Kotlin + 
 |---|---|
 | App | Kotlin, Jetpack Compose, Material 3 (`android/`) |
 | Auth | Firebase Authentication (email + password) |
-| Data | Cloud Firestore: `users`, `events`, `events/{id}/comments` |
+| Data | Cloud Firestore: `users`, `events`, `events/{id}/comments`, `event_images` |
+| Photos | Compressed on the phone (≤ ~250 KB JPEG) and stored as Firestore bytes, so no paid Storage plan is needed |
 | Security | `firestore.rules` (repo root) |
 | Maps | MapLibre + free OpenStreetMap tiles from [OpenFreeMap](https://openfreemap.org) (no API key, no billing) |
 | AI server *(in progress)* | Small Node server in `backend/` for Claude-powered features |
@@ -23,7 +24,11 @@ Nearby search queries a latitude band in Firestore, then filters by real distanc
 - Live Radar: real map (OpenStreetMap) with tappable pins, range filters and walking directions
 - Hype Radar: rankings by hype score (RSVPs + comments), most going, this weekend
 - Event details: RSVP, comments, share, add to calendar, walking directions
-- Create meetups: instant (starts in 30 min to 3 h) or planned (date + time picker), spot chosen on a map
+- Create meetups: instant (starts in 30 min to 3 h) or planned (date + time picker), spot chosen on a map, optional cover photo
+- Hosts can edit or delete their meetups
+- Profile: hosting / going lists (upcoming and past), rename, log out, delete account (removes your meetups, RSVPs and comments)
+
+Everything runs on free tiers. No service in the project needs a credit card.
 
 ## Running it
 
@@ -31,7 +36,7 @@ Nearby search queries a latitude band in Firestore, then filters by real distanc
    and put `google-services.json` in `android/app/` (it's git-ignored).
    - Authentication → enable **Email/Password**
    - Firestore → create a database
-2. **Deploy the security rules:**
+2. **Deploy the security rules and indexes** (re-run whenever `firestore.rules` or `firestore.indexes.json` changes):
    ```sh
    npm install -g firebase-tools
    firebase login
@@ -46,7 +51,5 @@ Unit tests: `./gradlew testDebugUnitTest`
 
 ## Roadmap
 
-- Profile screen (my events, my RSVPs, edit / delete, account deletion)
-- Event cover photos (Firebase Storage)
 - AI server: Claude descriptions and auto-tags, authenticated with Firebase ID tokens
 - Push notifications (FCM)

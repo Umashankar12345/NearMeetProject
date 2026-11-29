@@ -27,8 +27,15 @@ import com.nearmeet.firebase.FirebaseRepository
 import com.nearmeet.models.Categories
 import com.nearmeet.models.EventCreateRequest
 import com.nearmeet.ui.components.Avatar
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import com.nearmeet.models.Event
+import com.nearmeet.ui.components.EventCoverImage
+import com.nearmeet.ui.components.ImageBytesPreview
 import com.nearmeet.ui.components.InfoBanner
 import com.nearmeet.ui.components.LocationPickerMap
+import com.nearmeet.util.ImageUtils
 import com.nearmeet.ui.components.PickerField
 import com.nearmeet.util.LocationHelper
 import androidx.compose.ui.window.Dialog
@@ -61,25 +68,35 @@ fun CreateMeetupScreen(
     onEnableLocation: () -> Unit,
     onMeetupCreated: () -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** When set, the screen edits this meetup instead of creating a new one. */
+    existing: Event? = null,
+    onMeetupUpdated: (Event) -> Unit = {},
 ) {
     val context = LocalContext.current
-    var meetupMode by rememberSaveable { mutableStateOf(MODE_INSTANT) }
-    var title by rememberSaveable { mutableStateOf("") }
-    var description by rememberSaveable { mutableStateOf("") }
-    var selectedCategories by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var venueName by rememberSaveable { mutableStateOf("") }
+    val isEdit = existing != null
+    val existingStart = existing?.startDate?.time
+    var meetupMode by rememberSaveable { mutableStateOf(if (isEdit) MODE_PLANNED else MODE_INSTANT) }
+    var title by rememberSaveable { mutableStateOf(existing?.title ?: "") }
+    var description by rememberSaveable { mutableStateOf(existing?.description ?: "") }
+    var selectedCategories by rememberSaveable { mutableStateOf(Categories.labelsFor(existing?.tags).take(MAX_CATEGORIES)) }
+    var venueName by rememberSaveable { mutableStateOf(existing?.venue_name ?: "") }
     var instantMinutes by rememberSaveable { mutableStateOf(60) }
-    var plannedDateUtc by rememberSaveable { mutableStateOf<Long?>(null) } // DatePicker gives UTC midnight
-    var plannedHour by rememberSaveable { mutableStateOf<Int?>(null) }
-    var plannedMinute by rememberSaveable { mutableStateOf(0) }
+    // DatePicker works in UTC midnights; the hour/minute are local wall-clock time.
+    var plannedDateUtc by rememberSaveable { mutableStateOf(existingStart?.let(::localDayAsUtcMidnight)) }
+    var plannedHour by rememberSaveable { mutableStateOf(existingStart?.let { Calendar.getInstance().apply { timeInMillis = it }.get(Calendar.HOUR_OF_DAY) }) }
+    var plannedMinute by rememberSaveable { mutableStateOf(existingStart?.let { Calendar.getInstance().apply { timeInMillis = it }.get(Calendar.MINUTE) } ?: 0) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showMapPicker by remember { mutableStateOf(false) }
     // Spot chosen on the map; when unset, the meetup is pinned at the host's current location.
-    var pickedLat by rememberSaveable { mutableStateOf<Double?>(null) }
-    var pickedLng by rememberSaveable { mutableStateOf<Double?>(null) }
-    var pickedName by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickedLat by rememberSaveable { mutableStateOf(existing?.latitude) }
+    var pickedLng by rememberSaveable { mutableStateOf(existing?.longitude) }
+    var pickedName by rememberSaveable { mutableStateOf(existing?.address) }
+    // Cover photo: newly picked bytes (already compressed), or a request to drop the existing one.
+    var newImage by remember { mutableStateOf<ByteArray?>(null) }
+    var removeExistingImage by rememberSaveable { mutableStateOf(false) }
+    var processingImage by remember { mutableStateOf(false) }
     val pickedSpot = if (pickedLat != null && pickedLng != null) LatLng(pickedLat!!, pickedLng!!) else null
     val meetupSpot = pickedSpot ?: userLocation
     var submitted by remember { mutableStateOf(false) }
@@ -87,6 +104,24 @@ fun CreateMeetupScreen(
 
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Android's photo picker: no storage permission needed.
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            processingImage = true
+            try {
+                newImage = ImageUtils.compressForUpload(context, uri)
+                removeExistingImage = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar("Couldn't use that photo. Try a different one.")
+            } finally {
+                processingImage = false
+            }
+        }
+    }
 
     val startMillis: Long? = when (meetupMode) {
         MODE_INSTANT -> roundUpToFiveMinutes(System.currentTimeMillis() + instantMinutes * 60_000L)
@@ -123,27 +158,41 @@ fun CreateMeetupScreen(
             }
             return
         }
+        val request = EventCreateRequest(
+            title = title,
+            description = description,
+            latitude = loc.latitude,
+            longitude = loc.longitude,
+            startMillis = start,
+            tags = selectedCategories.map(Categories::tagFor),
+            venue_name = venueName.trim().ifBlank { null },
+            address = (if (pickedSpot != null) pickedName else locationName)
+                ?.takeIf { it.isNotBlank() && !it.startsWith("Locating") && !it.startsWith("Location") },
+            price = existing?.price ?: "Free",
+        )
         coroutineScope.launch {
             isPublishing = true
             try {
-                FirebaseRepository.createEvent(
-                    EventCreateRequest(
-                        title = title,
-                        description = description,
-                        latitude = loc.latitude,
-                        longitude = loc.longitude,
-                        startMillis = start,
-                        tags = selectedCategories.map(Categories::tagFor),
-                        venue_name = venueName.trim().ifBlank { null },
-                        address = (if (pickedSpot != null) pickedName else locationName)
-                            ?.takeIf { it.isNotBlank() && !it.startsWith("Locating") && !it.startsWith("Location") },
-                    )
-                )
-                onMeetupCreated()
+                if (existing == null) {
+                    val (_, photoSaved) = FirebaseRepository.createEvent(request, newImage)
+                    if (!photoSaved) snackbarHostState.showSnackbar("Meetup published, but the photo couldn't be uploaded.")
+                    onMeetupCreated()
+                } else {
+                    FirebaseRepository.updateEvent(existing._id, request)
+                    val photoError = runCatching {
+                        when {
+                            newImage != null -> FirebaseRepository.setEventImage(existing._id, newImage!!)
+                            removeExistingImage && existing.hasImage -> FirebaseRepository.removeEventImage(existing._id)
+                        }
+                    }.exceptionOrNull()
+                    if (photoError != null) snackbarHostState.showSnackbar("Changes saved, but the photo couldn't be updated.")
+                    onMeetupUpdated(FirebaseRepository.getEvent(existing._id, userLocation))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                snackbarHostState.showSnackbar("Couldn't publish your meetup. ${ErrorUtils.fromException(e)}")
+                val action = if (isEdit) "save your changes" else "publish your meetup"
+                snackbarHostState.showSnackbar("Couldn't $action. ${ErrorUtils.fromException(e)}")
             } finally {
                 isPublishing = false
             }
@@ -167,7 +216,7 @@ fun CreateMeetupScreen(
                             Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                         }
                         Text(
-                            text = "Create Meetup",
+                            text = if (isEdit) "Edit Meetup" else "Create Meetup",
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold
@@ -193,12 +242,17 @@ fun CreateMeetupScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp),
-                        enabled = !isPublishing && meetupSpot != null
+                        enabled = !isPublishing && !processingImage && meetupSpot != null
                     ) {
                         if (isPublishing) {
                             CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                         } else {
-                            Text("Publish Meetup", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (isEdit) "Save Changes" else "Publish Meetup",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
@@ -215,7 +269,51 @@ fun CreateMeetupScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PulsingDot(color = ElectricIndigo)
-                Text("NEW MEETUP", style = MaterialTheme.typography.labelSmall, color = OutlineLight, fontWeight = FontWeight.Bold)
+                Text(if (isEdit) "EDITING" else "NEW MEETUP", style = MaterialTheme.typography.labelSmall, color = OutlineLight, fontWeight = FontWeight.Bold)
+            }
+
+            // Cover photo
+            val showExistingImage = existing?.hasImage == true && !removeExistingImage && newImage == null
+            val hasAnyImage = newImage != null || showExistingImage
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(170.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                    .clickable(enabled = !processingImage) {
+                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                when {
+                    newImage != null -> ImageBytesPreview(newImage!!, Modifier.fillMaxSize())
+                    showExistingImage -> EventCoverImage(existing!!, Modifier.fillMaxSize())
+                }
+                if (processingImage) {
+                    CircularProgressIndicator(color = ElectricIndigo)
+                } else if (!hasAnyImage) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = ElectricIndigo, modifier = Modifier.size(36.dp))
+                        Text("Add a cover photo (optional)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Meetups with a photo get noticed more", style = MaterialTheme.typography.bodySmall, color = OutlineLight)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PhotoAction(Icons.Default.Edit, "Change photo") {
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                        PhotoAction(Icons.Default.Delete, "Remove photo") {
+                            newImage = null
+                            removeExistingImage = true
+                        }
+                    }
+                }
             }
 
             if (meetupSpot == null) {
@@ -560,6 +658,15 @@ private fun MapPickerDialog(
 }
 
 @Composable
+private fun PhotoAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Surface(color = Color.Black.copy(alpha = 0.6f), shape = CircleShape, modifier = Modifier.size(40.dp).clickable(onClick = onClick)) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
 private fun ModeCard(
     selected: Boolean,
     icon: ImageVector,
@@ -640,6 +747,15 @@ private fun roundUpToFiveMinutes(millis: Long): Long {
 /** Today's local calendar date, expressed the way DatePicker stores dates (UTC midnight). */
 private fun todayAsUtcMidnight(): Long {
     val local = Calendar.getInstance()
+    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
+    }.timeInMillis
+}
+
+/** The local calendar day of [millis], expressed the way DatePicker stores dates (UTC midnight). */
+private fun localDayAsUtcMidnight(millis: Long): Long {
+    val local = Calendar.getInstance().apply { timeInMillis = millis }
     return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
         clear()
         set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))

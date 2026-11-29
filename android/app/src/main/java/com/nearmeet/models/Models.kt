@@ -14,7 +14,9 @@ data class Event(
     val created_by: UserData?,
     val tags: List<String>? = null,
     val trending_badge: String? = "None",
-    val imageUrl: String? = null,
+    /** Cover photo bytes live in `event_images/{id}`; [imageVersion] changes whenever the photo does. */
+    val hasImage: Boolean = false,
+    val imageVersion: Long = 0,
     val venue_name: String? = null,
     val address: String? = null,
     val attendees_count: Int = 0,
@@ -87,4 +89,7 @@ object Categories {
     )
 
     fun tagFor(label: String) = label.trim().lowercase()
+
+    /** Maps stored tags back to the labels shown in the UI (unknown tags are dropped). */
+    fun labelsFor(tags: List<String>?): List<String> = all.filter { tagFor(it) in tags.orEmpty() }
 }

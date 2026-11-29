@@ -93,8 +93,34 @@ service cloud.firestore {
           && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 500
           && request.resource.data.userName is string && request.resource.data.userName.size() <= 60
           && request.resource.data.createdAt is timestamp;
-        allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+        // Authors can delete their own comments; hosts can clear comments when deleting their event.
+        allow delete: if signedIn() && (
+          resource.data.userId == request.auth.uid
+          || get(/databases/$(database)/documents/events/$(eventId)).data.created_by_id == request.auth.uid
+        );
       }
+    }
+
+    // Collection-group reads (used to find your own comments when deleting your account).
+    match /{path=**}/comments/{commentId} {
+      allow read: if signedIn();
+    }
+
+    // ── Cover photos ─────────────────────────────────────────────────────
+    // Stored as Firestore bytes (no Firebase Storage needed). Only the event's host may write.
+    match /event_images/{eventId} {
+      function isEventHost() {
+        return get(/databases/$(database)/documents/events/$(eventId)).data.created_by_id == request.auth.uid;
+      }
+
+      allow read: if signedIn();
+      allow create, update: if signedIn() && isEventHost()
+        && request.resource.data.keys().hasOnly(['data', 'created_by_id', 'updatedAt'])
+        && request.resource.data.created_by_id == request.auth.uid
+        && request.resource.data.data is bytes
+        && request.resource.data.data.size() <= 700 * 1024;
+      // resource == null: deleting a photo that was never uploaded is a harmless no-op.
+      allow delete: if signedIn() && (resource == null || resource.data.created_by_id == request.auth.uid);
     }
 
     // Everything else is closed.

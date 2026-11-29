@@ -1,12 +1,17 @@
 package com.nearmeet.firebase
 
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
+import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.nearmeet.util.ImageUtils
+import com.nearmeet.util.LatLng
 import com.google.firebase.firestore.GeoPoint
 import com.google.firebase.firestore.Query
 import com.nearmeet.models.*
@@ -64,6 +69,43 @@ object FirebaseRepository {
 
     fun signOut() = auth.signOut()
 
+    /** Renames the user everywhere new content shows it, plus on their upcoming hosted meetups. */
+    suspend fun updateDisplayName(name: String) {
+        val user = requireUser()
+        val clean = name.trim()
+        require(clean.isNotEmpty())
+        user.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(clean).build()).await()
+        ensureUserDocument(user, clean)
+        db.collection("users").document(user.uid).update("name", clean).await()
+        runCatching {
+            getHostedEvents(null).filterNot { it.hasEnded() }.forEach { e ->
+                db.collection("events").document(e._id).update("created_by_name", clean).await()
+            }
+        }
+    }
+
+    /**
+     * Permanently deletes the account: hosted meetups (with their comments and photos), the user's
+     * RSVPs and comments elsewhere, the profile document, and finally the Auth account.
+     * Firebase requires a recent login for this, so the password is re-checked first.
+     */
+    suspend fun deleteAccount(password: String) {
+        val user = requireUser()
+        val email = user.email ?: error("Account has no email")
+        user.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
+        val uid = user.uid
+
+        getHostedEvents(null).forEach { deleteEvent(it._id) }
+        getGoingEvents(null).forEach { runCatching { toggleRsvp(it._id) } }
+        // Best effort: needs the comments.userId collection-group index from firestore.indexes.json.
+        runCatching {
+            val mine = db.collectionGroup("comments").whereEqualTo("userId", uid).limit(400).get().await().documents
+            if (mine.isNotEmpty()) db.runBatch { b -> mine.forEach { b.delete(it.reference) } }.await()
+        }
+        db.collection("users").document(uid).delete().await()
+        user.delete().await()
+    }
+
     private suspend fun ensureUserDocument(user: FirebaseUser, name: String) {
         val ref = db.collection("users").document(user.uid)
         if (ref.get().await().exists()) return
@@ -106,32 +148,123 @@ object FirebaseRepository {
             .sortedWith(compareByDescending<Event> { it.hype_index }.thenBy { it.distance_m })
     }
 
-    suspend fun createEvent(request: EventCreateRequest): String {
+    /** Fields a host can set when creating or editing a meetup. */
+    private fun contentFields(request: EventCreateRequest): Map<String, Any> = mapOf(
+        "title" to request.title.trim(),
+        "description" to request.description.trim(),
+        "latitude" to request.latitude,
+        "longitude" to request.longitude,
+        "geoPoint" to GeoPoint(request.latitude, request.longitude),
+        "date_time" to DateUtils.toIsoUtc(request.startMillis),
+        "starts_at" to Timestamp(Date(request.startMillis)),
+        "venue_name" to (request.venue_name ?: ""),
+        "address" to (request.address ?: ""),
+        "tags" to request.tags,
+        "price" to request.price,
+    )
+
+    suspend fun getEvent(eventId: String, from: LatLng? = null): Event {
+        requireUser()
+        val doc = db.collection("events").document(eventId).get().await()
+        if (!doc.exists()) throw FirebaseFirestoreException("Event not found", FirebaseFirestoreException.Code.NOT_FOUND)
+        return doc.toEvent().withDistanceFrom(from)
+    }
+
+    /** Meetups the current user hosts: upcoming first (soonest first), then past (latest first). */
+    suspend fun getHostedEvents(from: LatLng?): List<Event> {
+        val uid = requireUser().uid
+        val snap = db.collection("events").whereEqualTo("created_by_id", uid).limit(200).get().await()
+        return sortForProfile(snap.documents.mapNotNull { runCatching { it.toEvent().withDistanceFrom(from) }.getOrNull() })
+    }
+
+    /** Meetups the current user has RSVP'd to, sorted like [getHostedEvents]. */
+    suspend fun getGoingEvents(from: LatLng?): List<Event> {
+        val uid = requireUser().uid
+        val snap = db.collection("events").whereArrayContains("attendees", uid).limit(200).get().await()
+        return sortForProfile(snap.documents.mapNotNull { runCatching { it.toEvent().withDistanceFrom(from) }.getOrNull() })
+    }
+
+    private fun sortForProfile(events: List<Event>): List<Event> {
+        val now = System.currentTimeMillis()
+        val (past, upcoming) = events.partition { it.hasEnded(now) }
+        return upcoming.sortedBy { it.startDate?.time ?: Long.MAX_VALUE } +
+            past.sortedByDescending { it.startDate?.time ?: 0L }
+    }
+
+    private fun Event.withDistanceFrom(from: LatLng?) =
+        if (from == null) this else copy(distance_m = DistanceUtils.meters(from.latitude, from.longitude, latitude, longitude))
+
+    /**
+     * Creates the meetup, then uploads [imageBytes] if given. Returns the new id and whether the
+     * photo (if any) was saved. A failed photo upload doesn't undo a published meetup.
+     */
+    suspend fun createEvent(request: EventCreateRequest, imageBytes: ByteArray? = null): Pair<String, Boolean> {
         val user = requireUser()
         val doc = db.collection("events").document()
-        val data = hashMapOf(
+        val data = hashMapOf<String, Any>(
             "id" to doc.id,
-            "title" to request.title.trim(),
-            "description" to request.description.trim(),
-            "latitude" to request.latitude,
-            "longitude" to request.longitude,
-            "geoPoint" to GeoPoint(request.latitude, request.longitude),
-            "date_time" to DateUtils.toIsoUtc(request.startMillis),
-            "starts_at" to Timestamp(Date(request.startMillis)),
-            "venue_name" to (request.venue_name ?: ""),
-            "address" to (request.address ?: ""),
-            "tags" to request.tags,
-            "price" to request.price,
             "created_by_id" to user.uid,
             "created_by_name" to currentUserName,
             "attendees_count" to 0,
             "attendees" to emptyList<String>(),
             "hype_index" to INITIAL_HYPE,
             "trending_badge" to "None",
+            "has_image" to false,
+            "image_version" to 0L,
             "createdAt" to FieldValue.serverTimestamp()
         )
+        data.putAll(contentFields(request))
         doc.set(data).await()
-        return doc.id
+        val imageSaved = imageBytes == null || runCatching { setEventImage(doc.id, imageBytes) }.isSuccess
+        return doc.id to imageSaved
+    }
+
+    /** Host-only edit (enforced by firestore.rules). Counters, attendees and ownership never change here. */
+    suspend fun updateEvent(eventId: String, request: EventCreateRequest) {
+        requireUser()
+        db.collection("events").document(eventId).update(contentFields(request)).await()
+    }
+
+    /** Deletes the meetup with its comments and photo. Host only. */
+    suspend fun deleteEvent(eventId: String) {
+        requireUser()
+        val eventRef = db.collection("events").document(eventId)
+        // Comments first: the rules check the parent event's host, so the event must still exist.
+        while (true) {
+            val batchDocs = eventRef.collection("comments").limit(400).get().await().documents
+            if (batchDocs.isEmpty()) break
+            db.runBatch { b -> batchDocs.forEach { b.delete(it.reference) } }.await()
+        }
+        db.collection("event_images").document(eventId).delete().await()
+        eventRef.delete().await()
+    }
+
+    // ─── Cover photos (stored in Firestore: event_images/{eventId}) ────────
+
+    suspend fun getEventImage(eventId: String): ByteArray? {
+        requireUser()
+        val doc = db.collection("event_images").document(eventId).get().await()
+        return doc.getBlob("data")?.toBytes()
+    }
+
+    /** Saves the photo and bumps the event's image_version so every device reloads it. */
+    suspend fun setEventImage(eventId: String, bytes: ByteArray) {
+        val uid = requireUser().uid
+        require(bytes.size <= ImageUtils.MAX_BYTES) { "Image too large" }
+        db.collection("event_images").document(eventId).set(
+            mapOf("data" to Blob.fromBytes(bytes), "created_by_id" to uid, "updatedAt" to Timestamp.now())
+        ).await()
+        db.collection("events").document(eventId)
+            .update(mapOf("has_image" to true, "image_version" to System.currentTimeMillis()))
+            .await()
+    }
+
+    suspend fun removeEventImage(eventId: String) {
+        requireUser()
+        db.collection("events").document(eventId)
+            .update(mapOf("has_image" to false, "image_version" to System.currentTimeMillis()))
+            .await()
+        db.collection("event_images").document(eventId).delete().await()
     }
 
     data class RsvpResult(val isGoing: Boolean, val attendeesCount: Int)
@@ -272,7 +405,8 @@ object FirebaseRepository {
             ),
             tags = (get("tags") as? List<*>)?.filterIsInstance<String>(),
             trending_badge = getString("trending_badge") ?: "None",
-            imageUrl = getString("imageUrl"),
+            hasImage = getBoolean("has_image") ?: false,
+            imageVersion = getLong("image_version") ?: 0L,
             venue_name = getString("venue_name")?.takeIf { it.isNotBlank() },
             address = getString("address")?.takeIf { it.isNotBlank() },
             attendees_count = getLong("attendees_count")?.toInt() ?: 0,

@@ -24,7 +24,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.nearmeet.firebase.FirebaseRepository
 import com.nearmeet.models.Comment
 import com.nearmeet.models.Event
@@ -42,8 +41,12 @@ import kotlinx.coroutines.launch
 fun EventDetailsRsvpScreen(
     event: Event,
     onBack: () -> Unit,
+    onEdit: (Event) -> Unit,
+    onDeleted: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var isRsvped by remember { mutableStateOf(false) }
     var rsvpKnown by remember { mutableStateOf(false) }
@@ -138,6 +141,33 @@ fun EventDetailsRsvpScreen(
         }
     }
 
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Delete this meetup?") },
+            text = { Text("\"${event.title}\" will be removed for everyone, along with its comments and photo. This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteDialog = false
+                    coroutineScope.launch {
+                        deleting = true
+                        try {
+                            FirebaseRepository.deleteEvent(event._id)
+                            onDeleted()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            snackbarHostState.showSnackbar("Couldn't delete the meetup. ${ErrorUtils.fromException(e)}")
+                        } finally {
+                            deleting = false
+                        }
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") } }
+        )
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -161,14 +191,25 @@ fun EventDetailsRsvpScreen(
                             Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                         }
                         Text(
-                            text = "Event Details",
+                            text = if (isHost) "Your Meetup" else "Event Details",
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    IconButton(onClick = { shareEvent(context, event) }) {
-                        Icon(Icons.Default.Share, contentDescription = "Share")
+                    Row {
+                        if (isHost) {
+                            IconButton(onClick = { onEdit(event) }, enabled = !deleting) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit meetup")
+                            }
+                            IconButton(onClick = { showDeleteDialog = true }, enabled = !deleting) {
+                                if (deleting) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                                else Icon(Icons.Default.DeleteOutline, contentDescription = "Delete meetup", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        IconButton(onClick = { shareEvent(context, event) }) {
+                            Icon(Icons.Default.Share, contentDescription = "Share")
+                        }
                     }
                 }
             }
@@ -243,14 +284,7 @@ fun EventDetailsRsvpScreen(
                         .height(260.dp)
                         .background(Brush.linearGradient(listOf(ElectricIndigoDark, CoralSunsetDark, SurfaceDark)))
                 ) {
-                    if (!event.imageUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = event.imageUrl,
-                            contentDescription = event.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                    EventCoverImage(event = event, modifier = Modifier.fillMaxSize())
                     Box(
                         modifier = Modifier
                             .fillMaxSize()

@@ -22,7 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.nearmeet.models.Event
 import com.nearmeet.ui.theme.*
 import com.nearmeet.util.DateUtils
@@ -361,11 +360,11 @@ fun NearMeetBottomBar(
             )
 
             BottomNavItem(
-                icon = Icons.Outlined.BookmarkBorder,
-                activeIcon = Icons.Filled.Bookmark,
-                label = "Saved",
-                isSelected = currentTab == "saved",
-                onClick = { onTabSelected("saved") }
+                icon = Icons.Outlined.Person,
+                activeIcon = Icons.Filled.Person,
+                label = "Profile",
+                isSelected = currentTab == "profile",
+                onClick = { onTabSelected("profile") }
             )
         }
     }
@@ -430,14 +429,7 @@ fun NearMeetEventCard(
                         )
                     )
             ) {
-                if (!event.imageUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = event.imageUrl,
-                        contentDescription = event.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+                EventCoverImage(event = event, modifier = Modifier.fillMaxSize())
 
                 // Top Left: Hype status badge
                 val badge = event.trending_badge ?: "Trending"

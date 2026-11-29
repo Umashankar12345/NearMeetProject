@@ -1,0 +1,66 @@
+package com.nearmeet.ui.components
+
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.nearmeet.firebase.FirebaseRepository
+import com.nearmeet.models.Event
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** In-memory cache of decoded cover photos, keyed by event id + photo version. */
+private object CoverCache {
+    private val cache = object : LruCache<String, ImageBitmap>(32 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.asAndroidBitmap().byteCount
+    }
+    /** Remembers events with no stored photo so we don't keep re-asking Firestore. */
+    private val missing = HashSet<String>()
+
+    fun get(key: String): ImageBitmap? = cache.get(key)
+
+    suspend fun load(key: String, eventId: String): ImageBitmap? {
+        cache.get(key)?.let { return it }
+        if (key in missing) return null
+        val bytes = FirebaseRepository.getEventImage(eventId)
+        if (bytes == null) {
+            missing += key
+            return null
+        }
+        val bitmap = withContext(Dispatchers.Default) {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        } ?: return null
+        cache.put(key, bitmap)
+        return bitmap
+    }
+}
+
+/** The event's cover photo, or nothing (callers draw a gradient behind it) while loading or if there is none. */
+@Composable
+fun EventCoverImage(
+    event: Event,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+) {
+    if (!event.hasImage) return
+    val key = "${event._id}@${event.imageVersion}"
+    val bitmap by produceState(initialValue = CoverCache.get(key), key) {
+        if (value == null) value = runCatching { CoverCache.load(key, event._id) }.getOrNull()
+    }
+    bitmap?.let { Image(bitmap = it, contentDescription = event.title, contentScale = contentScale, modifier = modifier) }
+}
+
+/** Preview of freshly picked (not yet uploaded) photo bytes. */
+@Composable
+fun ImageBytesPreview(bytes: ByteArray, modifier: Modifier = Modifier) {
+    val bitmap = remember(bytes) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+    bitmap?.let { Image(bitmap = it, contentDescription = "Cover photo", contentScale = ContentScale.Crop, modifier = modifier) }
+}

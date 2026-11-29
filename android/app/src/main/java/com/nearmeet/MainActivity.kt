@@ -53,7 +53,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private enum class Route { Login, Signup, Main, EventDetail, CreateMeetup }
+private enum class Route { Login, Signup, Main, EventDetail, CreateMeetup, EditMeetup }
 
 /** App-wide state that survives configuration changes. Owns the single nearby-events load. */
 class AppState : ViewModel() {
@@ -241,8 +241,10 @@ fun NearMeetApp() {
 
     BackHandler(enabled = route == Route.Signup) { route = Route.Login }
     BackHandler(enabled = route == Route.EventDetail || route == Route.CreateMeetup) { route = Route.Main }
+    BackHandler(enabled = route == Route.EditMeetup) { route = Route.EventDetail }
 
-    val shownRoute = if (route == Route.EventDetail && appState.selectedEvent == null) Route.Main else route
+    val needsEvent = route == Route.EventDetail || route == Route.EditMeetup
+    val shownRoute = if (needsEvent && appState.selectedEvent == null) Route.Main else route
 
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
@@ -311,7 +313,7 @@ fun NearMeetApp() {
                                 userName = FirebaseRepository.currentUserName,
                                 onLocationClick = { enableLocation() },
                                 onNotificationClick = { showMessage("No notifications yet.") },
-                                onProfileClick = { showSignOutDialog = true }
+                                onProfileClick = { appState.activeTab = "profile" }
                             )
                         },
                         bottomBar = {
@@ -344,7 +346,19 @@ fun NearMeetApp() {
                                     onEnableLocation = { enableLocation() },
                                     onNavigateToDetail = ::openEvent
                                 )
-                                // TODO(phase 2): "saved" becomes the Profile tab (my events / my RSVPs).
+                                "profile" -> ProfileScreen(
+                                    userLocation = appState.userLocation,
+                                    onNavigateToDetail = ::openEvent,
+                                    onCreateClick = { route = Route.CreateMeetup },
+                                    onBrowseClick = { appState.activeTab = "discover" },
+                                    onSignOutClick = { showSignOutDialog = true },
+                                    onAccountDeleted = {
+                                        appState.clearSession()
+                                        route = Route.Login
+                                        showMessage("Your account has been deleted.")
+                                    },
+                                    onMessage = ::showMessage
+                                )
                                 else -> DiscoverFeedScreen(
                                     feed = appState.feed,
                                     locationStatus = appState.locationStatus,
@@ -365,7 +379,30 @@ fun NearMeetApp() {
                         onBack = {
                             route = Route.Main
                             appState.loadEvents() // pick up RSVP / comment changes
+                        },
+                        onEdit = { route = Route.EditMeetup },
+                        onDeleted = {
+                            appState.selectedEvent = null
+                            route = Route.Main
+                            appState.loadEvents()
+                            showMessage("Meetup deleted.")
                         }
+                    )
+                }
+                Route.EditMeetup -> appState.selectedEvent?.let { event ->
+                    CreateMeetupScreen(
+                        existing = event,
+                        userLocation = appState.userLocation,
+                        locationName = appState.locationName,
+                        onEnableLocation = { enableLocation() },
+                        onMeetupCreated = {},
+                        onMeetupUpdated = { updated ->
+                            appState.selectedEvent = updated
+                            route = Route.EventDetail
+                            appState.loadEvents()
+                            showMessage("Changes saved.")
+                        },
+                        onBack = { route = Route.EventDetail }
                     )
                 }
                 Route.CreateMeetup -> CreateMeetupScreen(
