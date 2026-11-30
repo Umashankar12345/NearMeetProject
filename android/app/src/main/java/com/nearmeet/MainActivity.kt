@@ -1,7 +1,10 @@
 package com.nearmeet
 
+import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -39,7 +42,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nearmeet.firebase.FirebaseRepository
+import com.google.firebase.firestore.ListenerRegistration
+import com.nearmeet.models.AppNotification
 import com.nearmeet.models.Event
+import com.nearmeet.notifications.InboxWorker
+import com.nearmeet.notifications.NotificationHelper
 import com.nearmeet.ui.components.FeedState
 import com.nearmeet.ui.components.NearMeetBottomBar
 import com.nearmeet.ui.components.NearMeetTopBar
@@ -55,7 +62,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private enum class Route { Login, Signup, Main, EventDetail, CreateMeetup, EditMeetup }
+private enum class Route { Login, Signup, Main, EventDetail, CreateMeetup, EditMeetup, Inbox }
 
 /** App-wide state that survives configuration changes. Owns the single nearby-events load. */
 class AppState : ViewModel() {
@@ -87,34 +94,76 @@ class AppState : ViewModel() {
         }
     }
 
+    // ─── Notification inbox (live while the app is open) ───
+    var notifications by mutableStateOf<List<AppNotification>>(emptyList())
+        private set
+    val unreadCount: Int get() = notifications.count { !it.read }
+    private var inboxListener: ListenerRegistration? = null
+
+    fun startInbox() {
+        if (inboxListener != null) return
+        inboxListener = FirebaseRepository.listenToNotifications { notifications = it }
+    }
+
+    private fun stopInbox() {
+        inboxListener?.remove()
+        inboxListener = null
+        notifications = emptyList()
+    }
+
+    fun markRead(ids: List<String>) {
+        viewModelScope.launch { runCatching { FirebaseRepository.markNotificationsRead(ids) } }
+    }
+
+    fun clearNotifications() {
+        viewModelScope.launch { runCatching { FirebaseRepository.clearNotifications() } }
+    }
+
     fun clearSession() {
         loadJob?.cancel()
+        stopInbox()
         selectedEvent = null
         activeTab = "discover"
         feed = FeedState()
     }
+
+    override fun onCleared() {
+        stopInbox()
+    }
 }
 
 class MainActivity : ComponentActivity() {
+    /** Meetup to open, set when the app is launched from a notification. */
+    private val openEventId = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setOnExitAnimationListener { it.remove() }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) openEventId.value = intent?.getStringExtra(NotificationHelper.EXTRA_EVENT_ID)
         setContent {
             NearMeetTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    NearMeetApp()
+                    NearMeetApp(
+                        openEventId = openEventId.value,
+                        onOpenEventHandled = { openEventId.value = null }
+                    )
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(NotificationHelper.EXTRA_EVENT_ID)?.let { openEventId.value = it }
+    }
 }
 
 @Composable
-fun NearMeetApp() {
+fun NearMeetApp(openEventId: String? = null, onOpenEventHandled: () -> Unit = {}) {
     val context = LocalContext.current
     val isAlreadyLoggedIn = FirebaseRepository.currentUser != null
     var route by rememberSaveable { mutableStateOf(if (isAlreadyLoggedIn) Route.Main else Route.Login) }
@@ -223,9 +272,67 @@ fun NearMeetApp() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // ─── Notifications ───
+    var notificationsEnabled by remember { mutableStateOf(NotificationHelper.canNotify(context)) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationsEnabled = NotificationHelper.canNotify(context)
+    }
+
+    fun askForNotificationPermission(force: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            if (force && !NotificationHelper.canNotify(context)) {
+                // Pre-Android 13: notifications were switched off in system settings.
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    )
+                }
+            }
+            return
+        }
+        val prefs = context.getSharedPreferences("nearmeet_ui", Context.MODE_PRIVATE)
+        val alreadyAsked = prefs.getBoolean("asked_notifications", false)
+        if (!force && alreadyAsked) return
+        prefs.edit().putBoolean("asked_notifications", true).apply()
+        val activity = context as? Activity
+        // Asked before and Android no longer shows the dialog ("don't ask again"): only Settings can turn it on.
+        val blocked = alreadyAsked && activity != null &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
+        if (force && blocked && !NotificationHelper.canNotify(context)) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                )
+            }
+        } else {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    /** Signed in: start the background inbox check and the live in-app inbox. */
+    fun startNotifications() {
+        InboxWorker.schedule(context)
+        appState.startInbox()
+        askForNotificationPermission(force = false)
+    }
+
+    LaunchedEffect(Unit) {
+        if (FirebaseRepository.currentUser != null) startNotifications()
+    }
+
+    // Re-check after returning from system settings.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) notificationsEnabled = NotificationHelper.canNotify(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     fun onSignedIn() {
         route = Route.Main
         appState.loadEvents()
+        startNotifications()
     }
 
     fun signInWithGoogle() {
@@ -249,6 +356,7 @@ fun NearMeetApp() {
 
     fun signOut() {
         scope.launch { GoogleSignInHelper.clearState(context) }
+        InboxWorker.cancel(context)
         FirebaseRepository.signOut()
         appState.clearSession()
         route = Route.Login
@@ -260,6 +368,30 @@ fun NearMeetApp() {
         route = Route.EventDetail
     }
 
+    /** Opens a meetup by id (from a notification or the inbox), or explains why it can't. */
+    fun openEventById(eventId: String, cancelled: Boolean = false) {
+        if (cancelled) {
+            showMessage("That meetup was cancelled by its host.")
+            return
+        }
+        scope.launch {
+            try {
+                openEvent(FirebaseRepository.getEvent(eventId, appState.userLocation))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showMessage(ErrorUtils.fromException(e))
+            }
+        }
+    }
+
+    // Launched from a tapped Android notification.
+    LaunchedEffect(openEventId) {
+        val id = openEventId ?: return@LaunchedEffect
+        onOpenEventHandled()
+        if (FirebaseRepository.currentUser != null) openEventById(id)
+    }
+
     BackHandler(enabled = route == Route.Signup) { route = Route.Login }
     BackHandler(enabled = route == Route.CreateMeetup) { route = Route.Main }
     // Same as the on-screen back arrow: reload so RSVP / comment changes show in the lists.
@@ -268,6 +400,7 @@ fun NearMeetApp() {
         appState.loadEvents()
     }
     BackHandler(enabled = route == Route.EditMeetup) { route = Route.EventDetail }
+    BackHandler(enabled = route == Route.Inbox) { route = Route.Main }
 
     val needsEvent = route == Route.EventDetail || route == Route.EditMeetup
     val shownRoute = if (needsEvent && appState.selectedEvent == null) Route.Main else route
@@ -340,6 +473,8 @@ fun NearMeetApp() {
                                 currentLocation = appState.locationName,
                                 userName = FirebaseRepository.currentUserName,
                                 onLocationClick = { enableLocation() },
+                                unreadCount = appState.unreadCount,
+                                onNotificationsClick = { route = Route.Inbox },
                                 onProfileClick = { appState.activeTab = "profile" }
                             )
                         },
@@ -380,6 +515,7 @@ fun NearMeetApp() {
                                     onBrowseClick = { appState.activeTab = "discover" },
                                     onSignOutClick = { showSignOutDialog = true },
                                     onAccountDeleted = {
+                                        InboxWorker.cancel(context)
                                         appState.clearSession()
                                         route = Route.Login
                                         showMessage("Your account has been deleted.")
@@ -414,6 +550,15 @@ fun NearMeetApp() {
                         }
                     )
                 }
+                Route.Inbox -> InboxScreen(
+                    notifications = appState.notifications,
+                    notificationsEnabled = notificationsEnabled,
+                    onEnableNotifications = { askForNotificationPermission(force = true) },
+                    onOpen = { n -> openEventById(n.eventId, cancelled = n.type == "cancelled") },
+                    onMarkRead = appState::markRead,
+                    onClearAll = appState::clearNotifications,
+                    onBack = { route = Route.Main }
+                )
                 Route.EditMeetup -> appState.selectedEvent?.let { event ->
                     CreateMeetupScreen(
                         existing = event,

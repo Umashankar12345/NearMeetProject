@@ -75,6 +75,37 @@ data class Comment(
     val createdAt: String? = null
 )
 
+/** An entry in a user's notification inbox (`users/{uid}/notifications`). */
+data class AppNotification(
+    val id: String,
+    /** "rsvp" | "comment" | "updated" | "cancelled" */
+    val type: String,
+    val eventId: String,
+    val eventTitle: String,
+    val actorName: String,
+    val text: String?,
+    val createdAtMillis: Long,
+    val read: Boolean,
+) {
+    val title: String
+        get() = when (type) {
+            "rsvp" -> "$actorName is going to your meetup"
+            "comment" -> "$actorName commented on your meetup"
+            "updated" -> "Meetup updated: $eventTitle"
+            "cancelled" -> "Meetup cancelled: $eventTitle"
+            else -> eventTitle
+        }
+
+    val body: String
+        get() = when (type) {
+            "rsvp" -> eventTitle
+            "comment" -> "\"${text.orEmpty()}\" · $eventTitle"
+            "updated" -> text ?: "The host changed the details."
+            "cancelled" -> "The host cancelled this meetup."
+            else -> text.orEmpty()
+        }
+}
+
 /** Shared category list: Create offers them as choices and Discover filters by them. */
 object Categories {
     val all = listOf(

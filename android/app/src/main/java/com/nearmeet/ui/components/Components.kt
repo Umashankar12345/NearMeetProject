@@ -205,6 +205,8 @@ fun NearMeetTopBar(
     currentLocation: String,
     userName: String = "",
     onLocationClick: () -> Unit = {},
+    unreadCount: Int = 0,
+    onNotificationsClick: () -> Unit = {},
     onProfileClick: () -> Unit = {}
 ) {
     Surface(
@@ -268,11 +270,28 @@ fun NearMeetTopBar(
                 }
             }
 
-            // Avatar → Profile (a notifications bell comes back with push notifications)
+            // Bell (inbox, with unread count) + avatar (Profile)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                IconButton(onClick = onNotificationsClick) {
+                    BadgedBox(
+                        badge = {
+                            if (unreadCount > 0) {
+                                Badge(containerColor = CoralSunset) {
+                                    Text(if (unreadCount > 9) "9+" else unreadCount.toString())
+                                }
+                            }
+                        }
+                    ) {
+                        Icon(
+                            if (unreadCount > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications,
+                            contentDescription = if (unreadCount > 0) "Notifications, $unreadCount unread" else "Notifications",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
                 Avatar(
                     name = userName,
                     size = 34.dp,

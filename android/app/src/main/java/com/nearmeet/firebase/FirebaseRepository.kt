@@ -15,6 +15,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.nearmeet.util.ImageUtils
 import com.nearmeet.util.LatLng
 import com.google.firebase.firestore.GeoPoint
+import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
 import com.nearmeet.models.*
 import com.nearmeet.util.DateUtils
@@ -131,6 +132,7 @@ object FirebaseRepository {
             val mine = db.collectionGroup("comments").whereEqualTo("userId", uid).limit(400).get().await().documents
             if (mine.isNotEmpty()) db.runBatch { b -> mine.forEach { b.delete(it.reference) } }.await()
         }
+        runCatching { clearNotifications() }
         db.collection("users").document(uid).delete().await()
         user.delete().await()
     }
@@ -249,13 +251,41 @@ object FirebaseRepository {
     /** Host-only edit (enforced by firestore.rules). Counters, attendees and ownership never change here. */
     suspend fun updateEvent(eventId: String, request: EventCreateRequest) {
         requireUser()
-        db.collection("events").document(eventId).update(contentFields(request)).await()
+        val ref = db.collection("events").document(eventId)
+        val before = ref.get().await()
+        ref.update(contentFields(request)).await()
+
+        // Tell people who are going when the time or place changed (not for wording tweaks).
+        val oldStart = before.getString("date_time")?.let { DateUtils.parseIso(it)?.time }
+        val timeChanged = oldStart != null && kotlin.math.abs(oldStart - request.startMillis) >= 60_000
+        val oldLat = before.getDouble("latitude") ?: request.latitude
+        val oldLng = before.getDouble("longitude") ?: request.longitude
+        val placeChanged = DistanceUtils.meters(oldLat, oldLng, request.latitude, request.longitude) > 50
+        if (timeChanged || placeChanged) {
+            val change = when {
+                timeChanged && placeChanged -> "New time and place: ${DateUtils.friendly(Date(request.startMillis))}"
+                timeChanged -> "New time: ${DateUtils.friendly(Date(request.startMillis))}"
+                else -> "New place: ${request.venue_name ?: request.address ?: "see the map"}"
+            }
+            attendeesOf(before).forEach { notify(it, "updated", eventId, request.title.trim(), change) }
+        }
     }
 
-    /** Deletes the meetup with its comments and photo. Host only. */
+    private fun attendeesOf(doc: DocumentSnapshot): List<String> =
+        (doc.get("attendees") as? List<*>)?.filterIsInstance<String>().orEmpty()
+
+    /** Deletes the meetup with its comments and photo. Host only. People going are told it's cancelled. */
     suspend fun deleteEvent(eventId: String) {
         requireUser()
         val eventRef = db.collection("events").document(eventId)
+        // Notify first: the rules check the attendee list, which disappears with the event.
+        runCatching {
+            val snap = eventRef.get().await()
+            val ended = runCatching { snap.toEvent().hasEnded() }.getOrDefault(true)
+            if (!ended) {
+                attendeesOf(snap).forEach { notify(it, "cancelled", eventId, snap.getString("title") ?: "") }
+            }
+        }
         // Comments first: the rules check the parent event's host, so the event must still exist.
         while (true) {
             val batchDocs = eventRef.collection("comments").limit(400).get().await().documents
@@ -296,12 +326,16 @@ object FirebaseRepository {
 
     data class RsvpResult(val isGoing: Boolean, val attendeesCount: Int)
 
-    /** Toggles the current user's RSVP and returns the new state. */
+    /** Toggles the current user's RSVP and returns the new state. Tells the host about new RSVPs. */
     suspend fun toggleRsvp(eventId: String): RsvpResult {
         val uid = requireUser().uid
         val ref = db.collection("events").document(eventId)
-        return db.runTransaction { tx ->
+        var hostId = ""
+        var title = ""
+        val result = db.runTransaction { tx ->
             val snap = tx.get(ref)
+            hostId = snap.getString("created_by_id") ?: ""
+            title = snap.getString("title") ?: ""
             val attendees = (snap.get("attendees") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
             val hype = (snap.getLong("hype_index") ?: 0L).toInt()
             val going = uid !in attendees
@@ -310,6 +344,8 @@ object FirebaseRepository {
             tx.update(ref, mapOf("attendees" to updated, "attendees_count" to updated.size, "hype_index" to newHype))
             RsvpResult(going, updated.size)
         }.await()
+        if (result.isGoing) notify(hostId, "rsvp", eventId, title)
+        return result
     }
 
     suspend fun isRsvped(eventId: String): Boolean {
@@ -362,12 +398,18 @@ object FirebaseRepository {
         ).await()
 
         // Engagement bump, capped. Not critical: the comment is already saved if this fails.
+        var hostId = ""
+        var title = ""
         runCatching {
             db.runTransaction { tx ->
-                val hype = (tx.get(eventRef).getLong("hype_index") ?: 0L).toInt()
+                val snap = tx.get(eventRef)
+                hostId = snap.getString("created_by_id") ?: ""
+                title = snap.getString("title") ?: ""
+                val hype = (snap.getLong("hype_index") ?: 0L).toInt()
                 if (hype < MAX_HYPE) tx.update(eventRef, "hype_index", minOf(MAX_HYPE, hype + HYPE_PER_COMMENT))
             }.await()
         }
+        notify(hostId, "comment", eventId, title, clean)
 
         return Comment(
             _id = ref.id,
@@ -375,6 +417,79 @@ object FirebaseRepository {
             user = UserData(_id = user.uid, name = currentUserName, email = ""),
             createdAt = "Just now"
         )
+    }
+
+    // ─── Notification inbox (users/{uid}/notifications) ────────────────────
+    //
+    // No server: whoever causes something writes a notice into the recipient's inbox (the rules only
+    // allow notifying a meetup's host, or a host notifying people going), and the recipient's phone
+    // picks it up in the background (notifications/InboxWorker) or live while the app is open.
+
+    private fun inbox(uid: String) = db.collection("users").document(uid).collection("notifications")
+
+    /** Best effort: a missed notice must never fail the RSVP / comment / edit that caused it. */
+    private suspend fun notify(recipientId: String, type: String, eventId: String, eventTitle: String, text: String? = null) {
+        val me = auth.currentUser ?: return
+        if (recipientId.isBlank() || recipientId == me.uid) return
+        runCatching {
+            val data = hashMapOf<String, Any>(
+                "type" to type,
+                "eventId" to eventId,
+                "eventTitle" to eventTitle.take(80),
+                "actorId" to me.uid,
+                "actorName" to currentUserName.take(60),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "read" to false,
+            )
+            text?.let { data["text"] = it.take(140) }
+            inbox(recipientId).add(data).await()
+        }
+    }
+
+    private fun DocumentSnapshot.toNotification(): AppNotification? = runCatching {
+        AppNotification(
+            id = id,
+            type = getString("type") ?: return null,
+            eventId = getString("eventId") ?: "",
+            eventTitle = getString("eventTitle") ?: "",
+            actorName = getString("actorName") ?: "Someone",
+            text = getString("text"),
+            // Pending server timestamp (just written on this device): treat as now.
+            createdAtMillis = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time
+                ?: System.currentTimeMillis(),
+            read = getBoolean("read") ?: false,
+        )
+    }.getOrNull()
+
+    /** Newest first. */
+    suspend fun getNotifications(limit: Long = 50): List<AppNotification> {
+        val uid = requireUser().uid
+        return inbox(uid).orderBy("createdAt", Query.Direction.DESCENDING).limit(limit).get().await()
+            .documents.mapNotNull { it.toNotification() }
+    }
+
+    /** Live inbox updates while the app is open. Remove the returned registration when done. */
+    fun listenToNotifications(onChange: (List<AppNotification>) -> Unit): ListenerRegistration? {
+        val uid = auth.currentUser?.uid ?: return null
+        return inbox(uid).orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
+            .addSnapshotListener { snap, _ -> snap?.let { s -> onChange(s.documents.mapNotNull { it.toNotification() }) } }
+    }
+
+    suspend fun markNotificationsRead(ids: List<String>) {
+        val uid = requireUser().uid
+        if (ids.isEmpty()) return
+        ids.chunked(400).forEach { chunk ->
+            db.runBatch { b -> chunk.forEach { b.update(inbox(uid).document(it), "read", true) } }.await()
+        }
+    }
+
+    suspend fun clearNotifications() {
+        val uid = requireUser().uid
+        while (true) {
+            val docs = inbox(uid).limit(400).get().await().documents
+            if (docs.isEmpty()) break
+            db.runBatch { b -> docs.forEach { b.delete(it.reference) } }.await()
+        }
     }
 
     // ─── Helpers ───────────────────────────────────────────────────────────

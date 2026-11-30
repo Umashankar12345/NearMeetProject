@@ -19,6 +19,41 @@ service cloud.firestore {
       allow create, update: if signedIn() && request.auth.uid == uid
         && request.resource.data.uid == uid;
       allow delete: if signedIn() && request.auth.uid == uid;
+
+      // ── Notification inbox ──────────────────────────────────────────
+      // Written by the person who caused it; read by the app's background check.
+      match /notifications/{notificationId} {
+        function eventDoc() {
+          return get(/databases/$(database)/documents/events/$(request.resource.data.eventId)).data;
+        }
+        function wellFormed() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['type', 'eventId', 'eventTitle', 'actorId', 'actorName', 'text', 'createdAt', 'read'])
+            && d.actorId == request.auth.uid
+            && d.actorId != uid                       // never notify yourself
+            && d.read == false
+            && d.createdAt == request.time
+            && d.eventId is string
+            && d.eventTitle is string && d.eventTitle.size() <= 80
+            && d.actorName is string && d.actorName.size() <= 60
+            && (!('text' in d) || (d.text is string && d.text.size() <= 140));
+        }
+        // RSVPs and comments may only notify the meetup's host.
+        function toHost() {
+          return request.resource.data.type in ['rsvp', 'comment'] && eventDoc().created_by_id == uid;
+        }
+        // Changes and cancellations may only come from the host, to people who are going.
+        function fromHostToAttendee() {
+          return request.resource.data.type in ['updated', 'cancelled']
+            && eventDoc().created_by_id == request.auth.uid
+            && uid in eventDoc().attendees;
+        }
+
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && wellFormed() && (toHost() || fromHostToAttendee());
+        // The owner may only flip `read`.
+        allow update: if signedIn() && request.auth.uid == uid && changed().hasOnly(['read']);
+      }
     }
 
     // ── Events ──────────────────────────────────────────────────────────
