@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -23,6 +25,17 @@ android {
     }
 
     buildTypes {
+        debug {
+            // One App Check debug token for every debug device (emulator, your phone, a friend's phone),
+            // so you register it in the Firebase console once. Set it in android/local.properties
+            // (git-ignored, never commit it):  appcheck.debugToken=<token registered in App Check>
+            val localProps = Properties().apply {
+                rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+            }
+            localProps.getProperty("appcheck.debugToken")?.takeIf { it.isNotBlank() }?.let {
+                resValue("string", "firebase_app_check_debug_token", it)
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
