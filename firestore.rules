@@ -84,7 +84,9 @@ service cloud.firestore {
         return changed().hasOnly(['attendees', 'attendees_count', 'hype_index'])
           && request.resource.data.attendees.size() == after.size() // no duplicates
           && request.resource.data.attendees_count == request.resource.data.attendees.size()
-          && ((after.difference(before) == me && before.difference(after).size() == 0)
+          // Join (never as the host of this meetup) or leave.
+          && ((after.difference(before) == me && before.difference(after).size() == 0
+                && resource.data.created_by_id != request.auth.uid)
               || (before.difference(after) == me && after.difference(before).size() == 0))
           && hypeMovedBy(-3, 3);
       }

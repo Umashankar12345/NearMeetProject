@@ -250,7 +250,20 @@ fun EventDetailsRsvpScreen(
                         )
                     }
 
-                    Button(
+                    // Hosts don't RSVP to their own meetup: they get a shortcut to edit it instead.
+                    // (If a host is still on the guest list from before this fix, let them leave it.)
+                    if (isHost && !isRsvped) {
+                        OutlinedButton(
+                            onClick = { onEdit(live) },
+                            enabled = !deleting && !ended,
+                            shape = RoundedCornerShape(9999.dp),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (ended) "Event ended" else "Edit meetup", fontWeight = FontWeight.Bold)
+                        }
+                    } else Button(
                         onClick = { toggleRsvp() },
                         enabled = rsvpKnown && !rsvpInFlight && !ended,
                         colors = ButtonDefaults.buttonColors(

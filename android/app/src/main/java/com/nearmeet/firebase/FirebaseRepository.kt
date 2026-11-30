@@ -339,6 +339,8 @@ object FirebaseRepository {
             val attendees = (snap.get("attendees") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
             val hype = (snap.getLong("hype_index") ?: 0L).toInt()
             val going = uid !in attendees
+            // The host runs the meetup; they can't join their own guest list (only leave it, for old data).
+            if (going && uid == hostId) throw IllegalStateException("Hosts can't RSVP to their own meetup")
             val updated = if (going) attendees + uid else attendees - uid
             val newHype = (if (going) hype + HYPE_PER_RSVP else hype - HYPE_PER_RSVP).coerceIn(0, MAX_HYPE)
             tx.update(ref, mapOf("attendees" to updated, "attendees_count" to updated.size, "hype_index" to newHype))
