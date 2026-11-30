@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 # NearMeet 📍⚡
 ### Real-Time Hyperlocal Social Discovery & Meetups
@@ -215,16 +215,7 @@ $$\Delta \text{lat} = \frac{R}{111.0 \text{ km}}, \quad \Delta \text{lng} = \fra
 
 ---
 
-## 📈 Roadmap
 
-- [x] Complete Jetpack Compose Stitch UI & Theme system
-- [x] Firebase Authentication (Email/Password + Google Sign-In)
-- [x] Cloud Firestore live integration with zero seed data
-- [x] Dynamic GPS detection & reverse geocoding
-- [x] Gemini AI features (Write with AI + Search with AI)
-- [ ] Push Notifications via Firebase Cloud Messaging (FCM)
-- [ ] In-app direct messaging between meetup attendees
-- [ ] Offline caching via Room database sync
 
 ---
 
