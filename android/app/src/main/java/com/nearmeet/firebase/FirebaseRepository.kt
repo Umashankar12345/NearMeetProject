@@ -21,7 +21,10 @@ import com.nearmeet.models.*
 import com.nearmeet.util.DateUtils
 import com.nearmeet.util.DistanceUtils
 import com.nearmeet.util.NotSignedInException
+import com.nearmeet.util.UserMessageException
+import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Date
 
 /**
@@ -44,6 +47,9 @@ object FirebaseRepository {
     const val HYPE_PER_COMMENT = 1
     const val MAX_HYPE = 100
     const val MAX_COMMENT_LENGTH = 500
+
+    /** How long to wait for the server to confirm a write before treating it as queued offline. */
+    private const val WRITE_CONFIRM_MS = 8_000L
 
     // ─── Auth ──────────────────────────────────────────────────────────────
 
@@ -191,6 +197,7 @@ object FirebaseRepository {
         "venue_name" to (request.venue_name ?: ""),
         "address" to (request.address ?: ""),
         "tags" to request.tags,
+        "capacity" to (request.capacity ?: 0), // 0 = no limit
     )
 
     suspend fun getEvent(eventId: String, from: LatLng? = null): Event {
@@ -225,10 +232,23 @@ object FirebaseRepository {
         if (from == null) this else copy(distance_m = DistanceUtils.meters(from.latitude, from.longitude, latitude, longitude))
 
     /**
-     * Creates the meetup, then uploads [imageBytes] if given. Returns the new id and whether the
-     * photo (if any) was saved. A failed photo upload doesn't undo a published meetup.
+     * Firestore keeps writes made while offline and sends them when the connection returns, but the
+     * write's Task only completes once the server confirms it, which never happens offline. Waiting
+     * on it directly would leave a spinner running forever. So: wait up to [WRITE_CONFIRM_MS], and
+     * if there's no answer yet, report the write as queued (it is safely stored on the device).
+     * Real failures (e.g. permission denied) still throw.
      */
-    suspend fun createEvent(request: EventCreateRequest, imageBytes: ByteArray? = null): Pair<String, Boolean> {
+    private suspend fun Task<*>.confirmOrQueue(): Boolean =
+        withTimeoutOrNull(WRITE_CONFIRM_MS) { await(); true } ?: false
+
+    /** [queued] = saved on this device and will go live when the connection returns. */
+    data class CreateResult(val id: String, val photoSaved: Boolean, val queued: Boolean)
+
+    /**
+     * Creates the meetup, then uploads [imageBytes] if given. A failed photo upload doesn't undo a
+     * published meetup. Works offline: the meetup is queued and published on reconnect.
+     */
+    suspend fun createEvent(request: EventCreateRequest, imageBytes: ByteArray? = null): CreateResult {
         val user = requireUser()
         val doc = db.collection("events").document()
         val data = hashMapOf<String, Any>(
@@ -243,17 +263,25 @@ object FirebaseRepository {
             "createdAt" to FieldValue.serverTimestamp()
         )
         data.putAll(contentFields(request))
-        doc.set(data).await()
-        val imageSaved = imageBytes == null || runCatching { setEventImage(doc.id, imageBytes) }.isSuccess
-        return doc.id to imageSaved
+        val confirmed = doc.set(data).confirmOrQueue()
+        // Offline: queue the photo too, without waiting again for a server that isn't there.
+        val photoSaved = imageBytes == null || runCatching { setEventImage(doc.id, imageBytes, waitForServer = confirmed) }.isSuccess
+        return CreateResult(doc.id, photoSaved, queued = !confirmed)
     }
 
-    /** Host-only edit (enforced by firestore.rules). Counters, attendees and ownership never change here. */
-    suspend fun updateEvent(eventId: String, request: EventCreateRequest) {
+    /**
+     * Host-only edit (enforced by firestore.rules). Counters, attendees and ownership never change here.
+     * Returns true if the change was queued offline rather than confirmed.
+     */
+    suspend fun updateEvent(eventId: String, request: EventCreateRequest): Boolean {
         requireUser()
         val ref = db.collection("events").document(eventId)
-        val before = ref.get().await()
-        ref.update(contentFields(request)).await()
+        val before = ref.get().await() // falls back to the device cache when offline
+        val going = (before.getLong("attendees_count") ?: 0L).toInt()
+        request.capacity?.let { cap ->
+            if (cap < going) throw UserMessageException("$going people are already going, so the limit can't be lower than $going.")
+        }
+        val confirmed = ref.update(contentFields(request)).confirmOrQueue()
 
         // Tell people who are going when the time or place changed (not for wording tweaks).
         val oldStart = before.getString("date_time")?.let { DateUtils.parseIso(it)?.time }
@@ -269,13 +297,17 @@ object FirebaseRepository {
             }
             attendeesOf(before).forEach { notify(it, "updated", eventId, request.title.trim(), change) }
         }
+        return !confirmed
     }
 
     private fun attendeesOf(doc: DocumentSnapshot): List<String> =
         (doc.get("attendees") as? List<*>)?.filterIsInstance<String>().orEmpty()
 
-    /** Deletes the meetup with its comments and photo. Host only. People going are told it's cancelled. */
-    suspend fun deleteEvent(eventId: String) {
+    /**
+     * Deletes the meetup with its comments, guest list and photo. Host only. People going are told
+     * it's cancelled. Returns true if the deletion was queued offline rather than confirmed.
+     */
+    suspend fun deleteEvent(eventId: String): Boolean {
         requireUser()
         val eventRef = db.collection("events").document(eventId)
         // Notify first: the rules check the attendee list, which disappears with the event.
@@ -286,14 +318,23 @@ object FirebaseRepository {
                 attendeesOf(snap).forEach { notify(it, "cancelled", eventId, snap.getString("title") ?: "") }
             }
         }
-        // Comments first: the rules check the parent event's host, so the event must still exist.
-        while (true) {
-            val batchDocs = eventRef.collection("comments").limit(400).get().await().documents
-            if (batchDocs.isEmpty()) break
-            db.runBatch { b -> batchDocs.forEach { b.delete(it.reference) } }.await()
+        // Comments and guest list first: the rules check the parent event's host, so it must still exist.
+        // (Writes from one device reach the server in order, so this also holds when queued offline.)
+        // Pending deletes show up in the local cache too, so these loops also end when offline.
+        val writes = mutableListOf<Task<*>>()
+        for (sub in listOf("comments", "attendees")) {
+            var rounds = 0
+            while (rounds++ < 50) {
+                val docs = eventRef.collection(sub).limit(400).get().await().documents
+                if (docs.isEmpty()) break
+                writes += db.runBatch { b -> docs.forEach { b.delete(it.reference) } }
+            }
         }
-        db.collection("event_images").document(eventId).delete().await()
-        eventRef.delete().await()
+        writes += db.collection("event_images").document(eventId).delete()
+        writes += eventRef.delete()
+        // One shared wait for all of them, so going offline doesn't stack up timeouts.
+        val confirmed = withTimeoutOrNull(WRITE_CONFIRM_MS) { writes.forEach { it.await() }; true } ?: false
+        return !confirmed
     }
 
     // ─── Cover photos (stored in Firestore: event_images/{eventId}) ────────
@@ -305,31 +346,38 @@ object FirebaseRepository {
     }
 
     /** Saves the photo and bumps the event's image_version so every device reloads it. */
-    suspend fun setEventImage(eventId: String, bytes: ByteArray) {
+    suspend fun setEventImage(eventId: String, bytes: ByteArray, waitForServer: Boolean = true) {
         val uid = requireUser().uid
         require(bytes.size <= ImageUtils.MAX_BYTES) { "Image too large" }
-        db.collection("event_images").document(eventId).set(
+        val image = db.collection("event_images").document(eventId).set(
             mapOf("data" to Blob.fromBytes(bytes), "created_by_id" to uid, "updatedAt" to Timestamp.now())
-        ).await()
-        db.collection("events").document(eventId)
+        )
+        val flag = db.collection("events").document(eventId)
             .update(mapOf("has_image" to true, "image_version" to System.currentTimeMillis()))
-            .await()
+        if (waitForServer && image.confirmOrQueue()) flag.confirmOrQueue()
     }
 
     suspend fun removeEventImage(eventId: String) {
         requireUser()
-        db.collection("events").document(eventId)
+        val flag = db.collection("events").document(eventId)
             .update(mapOf("has_image" to false, "image_version" to System.currentTimeMillis()))
-            .await()
-        db.collection("event_images").document(eventId).delete().await()
+        val image = db.collection("event_images").document(eventId).delete()
+        if (flag.confirmOrQueue()) image.confirmOrQueue()
     }
 
     data class RsvpResult(val isGoing: Boolean, val attendeesCount: Int)
 
-    /** Toggles the current user's RSVP and returns the new state. Tells the host about new RSVPs. */
+    /**
+     * Toggles the current user's RSVP and returns the new state. Tells the host about new RSVPs.
+     * Also adds/removes the user's guest-list entry (events/{id}/attendees/{uid}: name only, no email)
+     * in the same transaction, so the "Who's going" list always matches the attendee ids.
+     * Needs a connection (Firestore transactions don't run offline): it fails fast with "can't reach".
+     */
     suspend fun toggleRsvp(eventId: String): RsvpResult {
         val uid = requireUser().uid
         val ref = db.collection("events").document(eventId)
+        val guestRef = ref.collection("attendees").document(uid)
+        val myName = currentUserName.take(60)
         var hostId = ""
         var title = ""
         val result = db.runTransaction { tx ->
@@ -340,10 +388,15 @@ object FirebaseRepository {
             val hype = (snap.getLong("hype_index") ?: 0L).toInt()
             val going = uid !in attendees
             // The host runs the meetup; they can't join their own guest list (only leave it, for old data).
-            if (going && uid == hostId) throw IllegalStateException("Hosts can't RSVP to their own meetup")
+            if (going && uid == hostId) throw UserMessageException("Hosts can't RSVP to their own meetup.")
+            // Checked inside the transaction, so two people can't both take the last spot.
+            val capacity = (snap.getLong("capacity") ?: 0L).toInt()
+            if (going && capacity > 0 && attendees.size >= capacity) throw UserMessageException("Sorry, this meetup is full.")
             val updated = if (going) attendees + uid else attendees - uid
             val newHype = (if (going) hype + HYPE_PER_RSVP else hype - HYPE_PER_RSVP).coerceIn(0, MAX_HYPE)
             tx.update(ref, mapOf("attendees" to updated, "attendees_count" to updated.size, "hype_index" to newHype))
+            if (going) tx.set(guestRef, mapOf("name" to myName, "joinedAt" to FieldValue.serverTimestamp()))
+            else tx.delete(guestRef)
             RsvpResult(going, updated.size)
         }.await()
         if (result.isGoing) notify(hostId, "rsvp", eventId, title)
@@ -359,66 +412,108 @@ object FirebaseRepository {
 
     // ─── Comments ──────────────────────────────────────────────────────────
 
-    suspend fun getComments(eventId: String): List<Comment> {
-        requireUser()
-        val snapshot = db.collection("events").document(eventId)
-            .collection("comments")
-            .orderBy("createdAt", Query.Direction.DESCENDING)
-            .limit(50)
-            .get()
-            .await()
+    private fun comments(eventId: String) = db.collection("events").document(eventId).collection("comments")
 
-        return snapshot.documents.mapNotNull { doc ->
-            runCatching {
-                Comment(
-                    _id = doc.id,
-                    text = doc.getString("text") ?: "",
-                    user = UserData(
-                        _id = doc.getString("userId") ?: "",
-                        name = doc.getString("userName") ?: "NearMeet member",
-                        email = ""
-                    ),
-                    createdAt = formatTimestamp(doc.getTimestamp("createdAt"))
-                )
-            }.getOrNull()
-        }
+    private fun DocumentSnapshot.toComment(): Comment? = runCatching {
+        Comment(
+            _id = id,
+            text = getString("text") ?: "",
+            user = UserData(
+                _id = getString("userId") ?: "",
+                name = getString("userName") ?: "NearMeet member",
+                email = ""
+            ),
+            createdAt = formatTimestamp(getTimestamp("createdAt")),
+            edited = getTimestamp("editedAt") != null,
+            pending = metadata.hasPendingWrites(),
+        )
+    }.getOrNull()
+
+    /**
+     * Live comments, newest first: new, edited and deleted comments appear without reopening the
+     * meetup. Your own comment shows instantly (even offline) with [Comment.pending] = true until
+     * the server has it. Remove the returned registration when the screen closes.
+     */
+    fun listenToComments(
+        eventId: String,
+        onChange: (List<Comment>) -> Unit,
+        onError: (Exception) -> Unit,
+    ): ListenerRegistration? {
+        if (auth.currentUser == null) return null
+        return comments(eventId).orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
+            .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, e ->
+                if (e != null) onError(e) else snap?.let { s -> onChange(s.documents.mapNotNull { it.toComment() }) }
+            }
     }
 
-    suspend fun addComment(eventId: String, text: String): Comment {
+    /**
+     * Posts a comment. Returns once it's on the server, or after [WRITE_CONFIRM_MS] when offline
+     * (it's then queued and the live list shows it as "Sending…").
+     */
+    suspend fun addComment(eventId: String, text: String) {
         val user = requireUser()
         val clean = text.trim().take(MAX_COMMENT_LENGTH)
         require(clean.isNotEmpty()) { "Comment is empty" }
         val eventRef = db.collection("events").document(eventId)
-        val ref = eventRef.collection("comments").document()
-        ref.set(
+        val confirmed = comments(eventId).document().set(
             mapOf(
                 "text" to clean,
                 "userId" to user.uid,
                 "userName" to currentUserName,
                 "createdAt" to Timestamp.now()
             )
-        ).await()
+        ).confirmOrQueue()
+        if (!confirmed) return // offline: skip the hype bump and notice (transactions need a connection)
 
         // Engagement bump, capped. Not critical: the comment is already saved if this fails.
         var hostId = ""
         var title = ""
         runCatching {
-            db.runTransaction { tx ->
-                val snap = tx.get(eventRef)
-                hostId = snap.getString("created_by_id") ?: ""
-                title = snap.getString("title") ?: ""
-                val hype = (snap.getLong("hype_index") ?: 0L).toInt()
-                if (hype < MAX_HYPE) tx.update(eventRef, "hype_index", minOf(MAX_HYPE, hype + HYPE_PER_COMMENT))
-            }.await()
+            withTimeoutOrNull(WRITE_CONFIRM_MS) {
+                db.runTransaction { tx ->
+                    val snap = tx.get(eventRef)
+                    hostId = snap.getString("created_by_id") ?: ""
+                    title = snap.getString("title") ?: ""
+                    val hype = (snap.getLong("hype_index") ?: 0L).toInt()
+                    if (hype < MAX_HYPE) tx.update(eventRef, "hype_index", minOf(MAX_HYPE, hype + HYPE_PER_COMMENT))
+                }.await()
+            }
         }
         notify(hostId, "comment", eventId, title, clean)
+    }
 
-        return Comment(
-            _id = ref.id,
-            text = clean,
-            user = UserData(_id = user.uid, name = currentUserName, email = ""),
-            createdAt = "Just now"
-        )
+    /** Edits your own comment (the rules only allow the author to change the text). */
+    suspend fun editComment(eventId: String, commentId: String, text: String) {
+        requireUser()
+        val clean = text.trim().take(MAX_COMMENT_LENGTH)
+        require(clean.isNotEmpty()) { "Comment is empty" }
+        comments(eventId).document(commentId)
+            .update(mapOf("text" to clean, "editedAt" to Timestamp.now()))
+            .confirmOrQueue()
+    }
+
+    /** Deletes a comment: its author, or the meetup's host (moderation), per the rules. */
+    suspend fun deleteComment(eventId: String, commentId: String) {
+        requireUser()
+        comments(eventId).document(commentId).delete().confirmOrQueue()
+    }
+
+    // ─── Guest list (events/{id}/attendees/{uid}) ──────────────────────────
+
+    /**
+     * Who's going, oldest RSVP first. Names only: emails stay private. Written by each attendee
+     * in [toggleRsvp]. People who RSVP'd before the guest list existed show as "NearMeet member".
+     */
+    suspend fun getGuestList(eventId: String, attendeeCount: Int): List<UserData> {
+        requireUser()
+        val snap = db.collection("events").document(eventId).collection("attendees")
+            .orderBy("joinedAt", Query.Direction.ASCENDING).limit(200).get().await()
+        val named = snap.documents.map {
+            UserData(_id = it.id, name = it.getString("name")?.takeIf { n -> n.isNotBlank() } ?: "NearMeet member", email = "")
+        }
+        // Older RSVPs (from before guest-list entries existed) have no entry: show them as a count.
+        val missing = (attendeeCount - named.size).coerceAtLeast(0)
+        return named + List(missing) { UserData(_id = "legacy-$it", name = "NearMeet member", email = "") }
     }
 
     // ─── Notification inbox (users/{uid}/notifications) ────────────────────
@@ -444,7 +539,7 @@ object FirebaseRepository {
                 "read" to false,
             )
             text?.let { data["text"] = it.take(140) }
-            inbox(recipientId).add(data).await()
+            inbox(recipientId).add(data).confirmOrQueue() // never blocks the caller when offline
         }
     }
 
@@ -519,6 +614,7 @@ object FirebaseRepository {
             address = getString("address")?.takeIf { it.isNotBlank() },
             attendees_count = getLong("attendees_count")?.toInt() ?: 0,
             hype_index = getLong("hype_index")?.toInt() ?: 0,
+            capacity = getLong("capacity")?.toInt()?.takeIf { it > 0 },
         )
     }
 

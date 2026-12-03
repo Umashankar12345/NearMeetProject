@@ -27,14 +27,6 @@ import com.nearmeet.R
 import com.nearmeet.ui.components.Wordmark
 import kotlinx.coroutines.delay
 
-/**
- * Animated brand intro that continues Android's system splash without a visible jump.
- *
- * Its first frame is identical to the system splash (same solid colour, same 288dp icon in the
- * centre), so when the system splash is removed the user just sees the logo start to move:
- * it shrinks and rises, the background blends into the brand gradient, and the wordmark and
- * tagline fade in. The app's first screen is already composed (and loading) underneath.
- */
 @Composable
 fun IntroSplash(onFinished: () -> Unit) {
     val context = LocalContext.current

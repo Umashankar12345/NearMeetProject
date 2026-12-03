@@ -217,9 +217,15 @@ fun NearMeetApp(openEventId: String? = null, onOpenEventHandled: () -> Unit = {}
         }
     }
 
+    // Permission prompts wait until the user is signed in (not on the login screen), and run one
+    // at a time: Android drops a second request made while the first dialog is still showing.
+    val signedIn = route != Route.Login && route != Route.Signup
+    var locationPromptDone by remember { mutableStateOf(false) }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
+        locationPromptDone = true
         if (!LocationHelper.hasPermission(context)) {
             val activity = context as? Activity
             permissionBlocked = activity != null && LocationHelper.PERMISSIONS.none {
@@ -247,10 +253,12 @@ fun NearMeetApp(openEventId: String? = null, onOpenEventHandled: () -> Unit = {}
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(signedIn) {
+        if (!signedIn) return@LaunchedEffect
         if (!LocationHelper.hasPermission(context)) {
             permissionLauncher.launch(LocationHelper.PERMISSIONS)
         } else {
+            locationPromptDone = true
             refreshLocation()
         }
     }
@@ -258,9 +266,10 @@ fun NearMeetApp(openEventId: String? = null, onOpenEventHandled: () -> Unit = {}
     // Coming back to the app: pick up a newly granted permission / enabled GPS, or re-check a
     // position that's gone stale (you may have moved while the app was in the background).
     val lifecycleOwner = LocalLifecycleOwner.current
+    val currentlySignedIn by rememberUpdatedState(signedIn)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+            if (event != Lifecycle.Event.ON_RESUME || !currentlySignedIn) return@LifecycleEventObserver
             val stale = System.currentTimeMillis() - appState.lastFixAt > LocationHelper.STALE_AFTER_MS
             when (appState.locationStatus) {
                 LocationStatus.Locating -> Unit
@@ -313,11 +322,15 @@ fun NearMeetApp(openEventId: String? = null, onOpenEventHandled: () -> Unit = {}
     fun startNotifications() {
         InboxWorker.schedule(context)
         appState.startInbox()
-        askForNotificationPermission(force = false)
     }
 
     LaunchedEffect(Unit) {
         if (FirebaseRepository.currentUser != null) startNotifications()
+    }
+
+    // Ask for notifications only once the location prompt (if any) has been answered.
+    LaunchedEffect(signedIn, locationPromptDone) {
+        if (signedIn && locationPromptDone) askForNotificationPermission(force = false)
     }
 
     // Re-check after returning from system settings.

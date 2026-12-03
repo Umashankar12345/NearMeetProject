@@ -1,6 +1,7 @@
 package com.nearmeet.ui.screens
 
 import android.text.format.DateFormat
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.nearmeet.firebase.FirebaseRepository
 import com.nearmeet.models.Categories
@@ -59,6 +61,7 @@ private const val TITLE_MAX = 80
 private const val DESC_MIN = 10
 private const val DESC_MAX = 2000
 private const val MAX_CATEGORIES = 2
+private const val MAX_CAPACITY = 1000 // mirrored in firestore.rules
 private val INSTANT_OPTIONS = listOf(30, 60, 120, 180) // minutes from now
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -82,6 +85,15 @@ fun CreateMeetupScreen(
     var description by rememberSaveable { mutableStateOf(existing?.description ?: "") }
     var selectedCategories by rememberSaveable { mutableStateOf(Categories.labelsFor(existing?.tags).take(MAX_CATEGORIES)) }
     var venueName by rememberSaveable { mutableStateOf(existing?.venue_name ?: "") }
+    var maxGuests by rememberSaveable { mutableStateOf(existing?.capacity?.toString() ?: "") }
+    val alreadyGoing = existing?.attendees_count ?: 0
+    val capacity: Int? = maxGuests.toIntOrNull()?.takeIf { it > 0 }
+    val capacityError: String? = when {
+        maxGuests.isNotEmpty() && maxGuests.toIntOrNull() == 0 -> "Must be at least 1, or leave empty for no limit."
+        (maxGuests.toIntOrNull() ?: 0) > MAX_CAPACITY -> "At most $MAX_CAPACITY guests."
+        capacity != null && capacity < alreadyGoing -> "$alreadyGoing people are already going: the limit can't be lower."
+        else -> null
+    }
     var instantMinutes by rememberSaveable { mutableStateOf(60) }
     // DatePicker works in UTC midnights; the hour/minute are local wall-clock time.
     var plannedDateUtc by rememberSaveable { mutableStateOf(existingStart?.let(::localDayAsUtcMidnight)) }
@@ -188,7 +200,8 @@ fun CreateMeetupScreen(
         val loc = meetupSpot
         val start = startMillis
         val valid = title.trim().length >= TITLE_MIN && description.trim().length >= DESC_MIN &&
-            start != null && start >= System.currentTimeMillis() + (if (meetupMode == MODE_INSTANT) 0 else 5 * 60_000L)
+            start != null && start >= System.currentTimeMillis() + (if (meetupMode == MODE_INSTANT) 0 else 5 * 60_000L) &&
+            capacityError == null
         if (!valid || loc == null || start == null) {
             coroutineScope.launch {
                 snackbarHostState.showSnackbar(if (loc == null) "Choose a spot on the map (or turn on location)." else "Please fix the highlighted fields.")
@@ -203,6 +216,7 @@ fun CreateMeetupScreen(
             startMillis = start,
             tags = selectedCategories.map(Categories::tagFor),
             venue_name = venueName.trim().ifBlank { null },
+            capacity = capacity,
             address = (if (pickedSpot != null) pickedName else locationName)
                 ?.takeIf { it.isNotBlank() && !it.startsWith("Locating") && !it.startsWith("Location") },
         )
@@ -210,14 +224,17 @@ fun CreateMeetupScreen(
             isPublishing = true
             try {
                 if (existing == null) {
-                    val (_, photoSaved) = FirebaseRepository.createEvent(request, newImage)
-                    if (!photoSaved) snackbarHostState.showSnackbar("Meetup published, but the photo couldn't be uploaded.")
+                    val result = FirebaseRepository.createEvent(request, newImage)
+                    if (!result.photoSaved) snackbarHostState.showSnackbar("Meetup published, but the photo couldn't be uploaded.")
+                    // A Toast, because this screen closes right away.
+                    if (result.queued) Toast.makeText(context, "You're offline. Your meetup is saved and will go live when you reconnect.", Toast.LENGTH_LONG).show()
                     onMeetupCreated()
                 } else {
-                    FirebaseRepository.updateEvent(existing._id, request)
+                    val queued = FirebaseRepository.updateEvent(existing._id, request)
+                    if (queued) Toast.makeText(context, "You're offline. Your changes are saved and will sync when you reconnect.", Toast.LENGTH_LONG).show()
                     val photoError = runCatching {
                         when {
-                            newImage != null -> FirebaseRepository.setEventImage(existing._id, newImage!!)
+                            newImage != null -> FirebaseRepository.setEventImage(existing._id, newImage!!, waitForServer = !queued)
                             removeExistingImage && existing.hasImage -> FirebaseRepository.removeEventImage(existing._id)
                         }
                     }.exceptionOrNull()
@@ -528,6 +545,29 @@ fun CreateMeetupScreen(
                     placeholder = { Text("e.g. Central Library steps") },
                     leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null, tint = CoralSunset) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+            }
+
+            // Guest limit
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SectionLabel("Max guests (optional)")
+                OutlinedTextField(
+                    value = maxGuests,
+                    onValueChange = { input -> maxGuests = input.filter(Char::isDigit).take(4) },
+                    placeholder = { Text("No limit") },
+                    leadingIcon = { Icon(Icons.Default.Group, contentDescription = null, tint = ElectricIndigo) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = capacityError != null,
+                    supportingText = {
+                        Text(
+                            capacityError
+                                ?: if (alreadyGoing > 0) "$alreadyGoing already going. Leave empty for no limit."
+                                   else "Leave empty for no limit."
+                        )
+                    },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true

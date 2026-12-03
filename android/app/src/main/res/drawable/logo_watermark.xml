@@ -1,0 +1,23 @@
+<!--
+  NearMeet mark in one colour, for the watermark on meetups without a cover photo.
+  Traced from nearmeet_logo.png (1024px grid) without its rounded-square frame: the pin, the two
+  overlapping "people" circles (cut out, their overlap filled back in by the even-odd rule) and
+  the small dot top-right. Tinted in code.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="108dp"
+    android:viewportWidth="500"
+    android:viewportHeight="560">
+    <group
+        android:translateX="-280"
+        android:translateY="-240">
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M512,783 C450,720 304,590 304,455 A208,208 0 0,1 720,455 C720,590 574,720 512,783 Z M400,452 a64,64 0 1,0 128,0 a64,64 0 1,0 -128,0 Z M499,452 a62,62 0 1,0 124,0 a62,62 0 1,0 -124,0 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M708,300 a24,24 0 1,0 48,0 a24,24 0 1,0 -48,0 Z" />
+    </group>
+</vector>

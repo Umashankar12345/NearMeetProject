@@ -419,26 +419,18 @@ fun NearMeetEventCard(
             .clickable(onClick = onClick)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 16:9 Image or Gradient banner
+            // Cover photo, or the logo watermark when the meetup has none
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(160.dp)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                ElectricIndigo.copy(alpha = 0.85f),
-                                CoralSunset.copy(alpha = 0.85f)
-                            )
-                        )
-                    )
             ) {
                 EventCoverImage(event = event, modifier = Modifier.fillMaxSize())
 
-                // Top Left: real RSVP count, once anyone is going
-                if (event.attendees_count > 0) {
+                // Top Left: real RSVP count (with the limit, if any), once anyone is going
+                if (event.attendees_count > 0 || event.capacity != null) {
                     HypeBadge(
-                        text = "${event.attendees_count} going",
+                        text = event.goingText,
                         badgeType = "Hyped",
                         modifier = Modifier
                             .align(Alignment.TopStart)

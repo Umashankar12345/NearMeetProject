@@ -14,11 +14,7 @@ import com.nearmeet.firebase.FirebaseRepository
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
-/**
- * The free alternative to push notifications: roughly every 15 minutes (Android decides the
- * exact timing to save battery) this checks the user's Firestore inbox for new notices and shows
- * them, and reminds about meetups they're going to that start within the hour.
- */
+
 class InboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -56,7 +52,7 @@ class InboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         } catch (e: CancellationException) {
             throw e
         } catch (e: FirebaseFirestoreException) {
-            // Permission errors won't fix themselves on retry; network trouble might.
+
             if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) Result.success() else Result.retry()
         } catch (e: Exception) {
             Result.retry()

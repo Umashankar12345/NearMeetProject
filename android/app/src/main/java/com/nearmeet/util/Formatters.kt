@@ -106,7 +106,13 @@ object DistanceUtils {
 
 /** Turns Firebase / network exceptions into messages a user can act on. */
 object ErrorUtils {
-    fun fromException(e: Throwable): String = when (e) {
+    fun fromException(e: Throwable): String {
+        // A message meant for the user may arrive wrapped (e.g. thrown inside a Firestore transaction).
+        generateSequence(e) { it.cause }.firstOrNull { it is UserMessageException }?.let { return it.message.orEmpty() }
+        return map(e)
+    }
+
+    private fun map(e: Throwable): String = when (e) {
         is FirebaseNetworkException, is IOException ->
             "Can't reach NearMeet right now. Check your internet connection."
         is FirebaseAuthInvalidUserException -> when (e.errorCode) {
@@ -152,6 +158,9 @@ object ErrorUtils {
 }
 
 class NotSignedInException : IllegalStateException("Not signed in")
+
+/** A failure whose message is written for users and is shown as-is (e.g. "This meetup is full."). */
+class UserMessageException(message: String) : IllegalStateException(message)
 
 object ValidationUtils {
     fun isValidEmail(email: String) = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()

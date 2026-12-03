@@ -56,25 +56,44 @@ fun EventDetailsRsvpScreen(
     var comments by remember { mutableStateOf<List<Comment>>(emptyList()) }
     var commentsLoading by remember { mutableStateOf(true) }
     var commentsError by remember { mutableStateOf<String?>(null) }
+    var commentsListenKey by remember { mutableIntStateOf(0) } // bump to re-subscribe after an error
     var commentInput by remember { mutableStateOf("") }
     var sendingComment by remember { mutableStateOf(false) }
+    var editingComment by remember { mutableStateOf<Comment?>(null) }
+    var deletingComment by remember { mutableStateOf<Comment?>(null) }
+    var guests by remember { mutableStateOf<List<UserData>?>(null) }
+    var guestsError by remember { mutableStateOf<String?>(null) }
+    var showAllGuests by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val isHost = event.created_by?._id == FirebaseRepository.currentUserId
+    val myId = FirebaseRepository.currentUserId
+    val isHost = event.created_by?._id == myId
     val ended = event.hasEnded()
+    val capacity = live.capacity
+    val full = capacity != null && goingCount >= capacity
+    val goingLabel = if (capacity != null) "$goingCount / $capacity going" else "$goingCount going"
 
-    fun loadComments() {
+    // Live comments: new, edited and deleted comments appear while the screen is open.
+    DisposableEffect(event._id, commentsListenKey) {
+        commentsLoading = true
+        commentsError = null
+        val registration = FirebaseRepository.listenToComments(
+            event._id,
+            onChange = { comments = it; commentsLoading = false; commentsError = null },
+            onError = { commentsError = ErrorUtils.fromException(it); commentsLoading = false },
+        )
+        onDispose { registration?.remove() }
+    }
+
+    fun loadGuests(count: Int) {
         coroutineScope.launch {
-            commentsLoading = true
-            commentsError = null
+            guestsError = null
             try {
-                comments = FirebaseRepository.getComments(event._id)
+                guests = FirebaseRepository.getGuestList(event._id, count)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                commentsError = ErrorUtils.fromException(e)
-            } finally {
-                commentsLoading = false
+                guestsError = ErrorUtils.fromException(e)
             }
         }
     }
@@ -82,10 +101,12 @@ fun EventDetailsRsvpScreen(
     LaunchedEffect(event._id) {
         // The event passed in may be a stale list copy; fetch current counts and photo version.
         launch {
-            runCatching { FirebaseRepository.getEvent(event._id) }.onSuccess { fresh ->
+            val fresh = runCatching { FirebaseRepository.getEvent(event._id) }.getOrNull()
+            if (fresh != null) {
                 live = fresh.copy(distance_m = event.distance_m)
                 goingCount = fresh.attendees_count
             }
+            loadGuests(goingCount)
         }
         launch {
             try {
@@ -97,7 +118,6 @@ fun EventDetailsRsvpScreen(
                 snackbarHostState.showSnackbar(ErrorUtils.fromException(e))
             }
         }
-        loadComments()
     }
 
     fun toggleRsvp() {
@@ -109,10 +129,16 @@ fun EventDetailsRsvpScreen(
                 isRsvped = result.isGoing
                 rsvpKnown = true
                 goingCount = result.attendeesCount
+                loadGuests(result.attendeesCount)
                 snackbarHostState.showSnackbar(if (result.isGoing) "RSVP confirmed! See you there." else "RSVP cancelled.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Refresh the count (e.g. the last spot was just taken by someone else).
+                runCatching { FirebaseRepository.getEvent(event._id) }.getOrNull()?.let { fresh ->
+                    live = fresh.copy(distance_m = event.distance_m)
+                    goingCount = fresh.attendees_count
+                }
                 snackbarHostState.showSnackbar("Couldn't update your RSVP. ${ErrorUtils.fromException(e)}")
             } finally {
                 rsvpInFlight = false
@@ -123,30 +149,93 @@ fun EventDetailsRsvpScreen(
     fun sendComment() {
         val text = commentInput.trim()
         if (text.isEmpty() || sendingComment) return
-        val pending = Comment(
-            _id = "pending_${System.currentTimeMillis()}",
-            text = text,
-            user = UserData(FirebaseRepository.currentUserId ?: "", FirebaseRepository.currentUserName, ""),
-            createdAt = "Sending…"
-        )
-        comments = listOf(pending) + comments
         commentInput = ""
         coroutineScope.launch {
             sendingComment = true
             try {
-                val saved = FirebaseRepository.addComment(event._id, text)
-                comments = comments.map { if (it._id == pending._id) saved else it }
+                // The live listener shows the comment right away (marked "Sending…" until it's on the server).
+                FirebaseRepository.addComment(event._id, text)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Roll back and give the text back so nothing the user typed is lost.
-                comments = comments.filterNot { it._id == pending._id }
+                // Give the text back so nothing the user typed is lost.
                 if (commentInput.isEmpty()) commentInput = text
                 snackbarHostState.showSnackbar("Comment not posted. ${ErrorUtils.fromException(e)}")
             } finally {
                 sendingComment = false
             }
         }
+    }
+
+    fun runCommentAction(failure: String, action: suspend () -> Unit) {
+        coroutineScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar("$failure ${ErrorUtils.fromException(e)}")
+            }
+        }
+    }
+
+    editingComment?.let { target ->
+        var draft by remember(target._id) { mutableStateOf(target.text) }
+        AlertDialog(
+            onDismissRequest = { editingComment = null },
+            title = { Text("Edit comment") },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(FirebaseRepository.MAX_COMMENT_LENGTH) },
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = draft.isNotBlank() && draft.trim() != target.text,
+                    onClick = {
+                        editingComment = null
+                        runCommentAction("Couldn't edit the comment.") {
+                            FirebaseRepository.editComment(event._id, target._id, draft)
+                        }
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editingComment = null }) { Text("Cancel") } }
+        )
+    }
+
+    deletingComment?.let { target ->
+        val mine = target.user?._id == myId
+        AlertDialog(
+            onDismissRequest = { deletingComment = null },
+            title = { Text("Delete comment?") },
+            text = { Text(if (mine) "Your comment will be removed for everyone." else "You're the host: this removes ${target.user?.name ?: "their"}'s comment for everyone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deletingComment = null
+                    runCommentAction("Couldn't delete the comment.") {
+                        FirebaseRepository.deleteComment(event._id, target._id)
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deletingComment = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (showAllGuests) {
+        AlertDialog(
+            onDismissRequest = { showAllGuests = false },
+            title = { Text("Who's going (${guests?.size ?: goingCount})") },
+            text = {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.heightIn(max = 420.dp)) {
+                    items(guests.orEmpty(), key = { it._id }) { GuestRow(it, isMe = it._id == myId) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAllGuests = false }) { Text("Close") } }
+        )
     }
 
     if (showDeleteDialog) {
@@ -207,7 +296,7 @@ fun EventDetailsRsvpScreen(
                     }
                     Row {
                         if (isHost) {
-                            IconButton(onClick = { onEdit(event) }, enabled = !deleting) {
+                            IconButton(onClick = { onEdit(live) }, enabled = !deleting) {
                                 Icon(Icons.Default.Edit, contentDescription = "Edit meetup")
                             }
                             IconButton(onClick = { showDeleteDialog = true }, enabled = !deleting) {
@@ -238,15 +327,23 @@ fun EventDetailsRsvpScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (goingCount == 0) "Be the first to go" else "$goingCount going",
+                            text = if (goingCount == 0 && capacity == null) "Be the first to go" else goingLabel,
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = if (isHost) "You're the host" else "Hosted by ${event.created_by?.name ?: "a NearMeet member"}",
+                            text = listOfNotNull(
+                                when {
+                                    capacity == null || ended -> null
+                                    full -> "Full"
+                                    capacity - goingCount == 1 -> "1 spot left"
+                                    else -> "${capacity - goingCount} spots left"
+                                },
+                                if (isHost) "You're the host" else "Hosted by ${event.created_by?.name ?: "a NearMeet member"}"
+                            ).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
-                            color = OutlineLight
+                            color = if (full && !ended) CoralSunset else OutlineLight
                         )
                     }
 
@@ -265,7 +362,8 @@ fun EventDetailsRsvpScreen(
                         }
                     } else Button(
                         onClick = { toggleRsvp() },
-                        enabled = rsvpKnown && !rsvpInFlight && !ended,
+                        // Full: people already going can still cancel, nobody new can join.
+                        enabled = rsvpKnown && !rsvpInFlight && !ended && (isRsvped || !full),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isRsvped) CoralSunset else ElectricIndigo
                         ),
@@ -277,6 +375,7 @@ fun EventDetailsRsvpScreen(
                                 color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp)
                             )
                             ended -> Text("Event ended", fontWeight = FontWeight.Bold)
+                            full && !isRsvped -> Text("Full", fontWeight = FontWeight.Bold)
                             isRsvped -> {
                                 Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -303,10 +402,10 @@ fun EventDetailsRsvpScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(260.dp)
-                        .background(Brush.linearGradient(listOf(ElectricIndigoDark, CoralSunsetDark, SurfaceDark)))
                 ) {
-                    EventCoverImage(event = live, modifier = Modifier.fillMaxSize())
-                    Box(
+                    val hasPhoto = EventCoverImage(event = live, modifier = Modifier.fillMaxSize())
+                    // Darken the bottom of real photos so the badges stay readable; not needed on the plain watermark.
+                    if (hasPhoto) Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
@@ -356,7 +455,7 @@ fun EventDetailsRsvpScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(Icons.Default.Group, contentDescription = null, tint = AmberGoldDark, modifier = Modifier.size(12.dp))
-                                Text("$goingCount Going", style = MaterialTheme.typography.labelSmall, color = AmberGoldDark, fontWeight = FontWeight.Bold)
+                                Text(if (full) "Full · $goingLabel" else goingLabel, style = MaterialTheme.typography.labelSmall, color = AmberGoldDark, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -455,6 +554,44 @@ fun EventDetailsRsvpScreen(
                 }
             }
 
+            // Who's going (names only; the host sees this to plan, guests see who else is coming)
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(if (capacity != null) "Who's Going ($goingCount/$capacity)" else "Who's Going ($goingCount)", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        if ((guests?.size ?: 0) > GUEST_PREVIEW) {
+                            TextButton(onClick = { showAllGuests = true }) { Text("See all") }
+                        }
+                    }
+                    val list = guests
+                    when {
+                        guestsError != null && list == null -> InfoBanner(
+                            icon = Icons.Default.CloudOff,
+                            text = guestsError ?: "",
+                            actionLabel = "Retry",
+                            onAction = { loadGuests(goingCount) }
+                        )
+                        list == null -> CircularProgressIndicator(color = ElectricIndigo, modifier = Modifier.size(24.dp))
+                        list.isEmpty() -> Text(
+                            text = if (isHost) "No one has RSVP'd yet. Share your meetup to get people coming!"
+                                   else "No one yet. RSVP to be the first!",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OutlineLight
+                        )
+                        else -> list.take(GUEST_PREVIEW).forEach { GuestRow(it, isMe = it._id == myId) }
+                    }
+                }
+            }
+
             // Comments header + input
             item {
                 Column(
@@ -511,7 +648,7 @@ fun EventDetailsRsvpScreen(
                         icon = Icons.Default.CloudOff,
                         text = commentsError ?: "",
                         actionLabel = "Retry",
-                        onAction = { loadComments() },
+                        onAction = { commentsListenKey++ },
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
@@ -535,25 +672,70 @@ fun EventDetailsRsvpScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                 ) {
-                    Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val mine = comment.user?._id == myId
+                    Row(modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Avatar(name = comment.user?.name ?: "", size = 30.dp)
                         Column(modifier = Modifier.weight(1f)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(
-                                    text = comment.user?.name ?: "Meeter",
+                                    text = if (mine) "${comment.user?.name ?: "You"} (you)" else comment.user?.name ?: "Meeter",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = ElectricIndigoDark,
                                     fontWeight = FontWeight.Bold
                                 )
-                                Text(comment.createdAt ?: "", style = MaterialTheme.typography.bodySmall, color = OutlineLight)
+                                Text(
+                                    text = when {
+                                        comment.pending -> "Sending…"
+                                        comment.edited -> "${comment.createdAt ?: ""} · edited"
+                                        else -> comment.createdAt ?: ""
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = OutlineLight
+                                )
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(comment.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                        // Authors can edit/delete their own comment; the host can remove any comment.
+                        if (mine || isHost) {
+                            var menuOpen by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = "Comment options", tint = OutlineLight, modifier = Modifier.size(18.dp))
+                                }
+                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    if (mine) DropdownMenuItem(
+                                        text = { Text("Edit") },
+                                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                        onClick = { menuOpen = false; editingComment = comment }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                                        leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                        onClick = { menuOpen = false; deletingComment = comment }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+private const val GUEST_PREVIEW = 5
+
+@Composable
+private fun GuestRow(guest: UserData, isMe: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Avatar(name = guest.name, size = 30.dp)
+        Text(
+            text = if (isMe) "${guest.name} (you)" else guest.name,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (isMe) FontWeight.Bold else FontWeight.Normal
+        )
     }
 }
 

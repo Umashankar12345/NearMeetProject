@@ -188,7 +188,7 @@ private fun LeaderCard(event: Event, tab: String, onClick: () -> Unit) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Hype score", style = MaterialTheme.typography.labelSmall, color = OutlineLight)
                         Text(
-                            text = "${event.hype_index}/100 · ${event.attendees_count} going",
+                            text = "${event.hype_index}/100 · ${event.goingText}",
                             style = MaterialTheme.typography.labelSmall,
                             color = CoralSunset,
                             fontWeight = FontWeight.Bold
@@ -259,7 +259,7 @@ private fun RankRow(rank: Int, event: Event, onClick: () -> Unit) {
 
             Column(horizontalAlignment = Alignment.End) {
                 Text("${event.hype_index} hype", style = MaterialTheme.typography.labelMedium, color = CoralSunset, fontWeight = FontWeight.ExtraBold)
-                Text("${event.attendees_count} going", style = MaterialTheme.typography.bodySmall, color = OutlineLight)
+                Text("${event.goingText}", style = MaterialTheme.typography.bodySmall, color = OutlineLight)
             }
         }
     }

@@ -66,11 +66,7 @@ object LocationHelper {
     private fun hasFinePermission(context: Context) =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    /**
-     * The device's current position, or null. Always asks the location service for a live fix first
-     * (accepting one at most [maxAgeMs] old; pass 0 to force a brand-new reading). Only if that
-     * times out (no GPS signal, location services off) does it fall back to the last known position.
-     */
+
     suspend fun currentLocation(context: Context, maxAgeMs: Long = DEFAULT_MAX_AGE_MS): LatLng? {
         if (!hasPermission(context)) return null
         val client = LocationServices.getFusedLocationProviderClient(context)

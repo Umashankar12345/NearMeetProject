@@ -1,6 +1,7 @@
 package com.nearmeet.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,7 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import com.nearmeet.R
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nearmeet.models.Categories
@@ -278,22 +282,32 @@ fun DiscoverFeedScreen(
 
 @Composable
 private fun TopPickCard(event: Event, total: Int, onClick: () -> Unit) {
+    // Same look as meetups without a photo: a soft brand tint with the logo as a watermark.
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(Brush.linearGradient(listOf(ElectricIndigo, CoralSunsetDark, AmberGoldDark)))
+            .background(ElectricIndigo.copy(alpha = 0.10f).compositeOver(MaterialTheme.colorScheme.surface))
+            .border(1.dp, ElectricIndigo.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(18.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(
+            painter = painterResource(R.drawable.logo_watermark),
+            contentDescription = null,
+            tint = ElectricIndigo.copy(alpha = 0.12f),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 12.dp)
+                .size(width = 100.dp, height = 112.dp)
+        )
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(color = Color.White.copy(alpha = 0.2f), shape = RoundedCornerShape(9999.dp)) {
+                Surface(color = ElectricIndigo, shape = RoundedCornerShape(9999.dp)) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -306,22 +320,22 @@ private fun TopPickCard(event: Event, total: Int, onClick: () -> Unit) {
                 Text(
                     text = "$total active meetup${if (total == 1) "" else "s"}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.85f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             Text(
                 text = event.title,
                 style = MaterialTheme.typography.headlineSmall,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${eventWhen(event)} · ${event.attendees_count} going · ${event.hype_index} hype",
+                text = "${eventWhen(event)} · ${event.goingText} · ${event.hype_index} hype",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.9f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -331,13 +345,13 @@ private fun TopPickCard(event: Event, total: Int, onClick: () -> Unit) {
                 Text(
                     text = listOfNotNull(event.venue_name, event.distance_m?.let { DistanceUtils.format(it) }).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
-                    color = AmberGoldContainer,
+                    color = CoralSunsetDark,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Text("Explore →", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Explore →", color = ElectricIndigo, fontWeight = FontWeight.Bold)
             }
         }
     }

@@ -213,7 +213,7 @@ private fun SelectedEventSheet(event: Event, onOpen: () -> Unit, onClose: () -> 
             Text(
                 text = listOfNotNull(
                     event.venue_name,
-                    "${event.attendees_count} going",
+                    "${event.goingText}",
                     "${event.hype_index} hype"
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,

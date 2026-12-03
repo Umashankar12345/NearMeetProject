@@ -8,28 +8,35 @@ data class Event(
     val title: String,
     val description: String,
     val location: LocationData,
-    /** ISO-8601 UTC start time, e.g. 2026-12-01T18:30:00.000Z. */
     val date_time: String,
-    // Nullable because the creator may have been deleted.
     val created_by: UserData?,
     val tags: List<String>? = null,
-    /** Cover photo bytes live in `event_images/{id}`; [imageVersion] changes whenever the photo does. */
     val hasImage: Boolean = false,
     val imageVersion: Long = 0,
     val venue_name: String? = null,
     val address: String? = null,
     val attendees_count: Int = 0,
-    /** Engagement score 0..100 (+3 per RSVP, +1 per comment). */
     val hype_index: Int = 0,
-    /** Distance from the user in metres, filled in by the nearby query. */
     val distance_m: Double? = null,
+    val capacity: Int? = null,
 ) {
+    val isFull: Boolean get() = capacity != null && attendees_count >= capacity
+    val spotsLeft: Int? get() = capacity?.let { (it - attendees_count).coerceAtLeast(0) }
+
+    /** "5 going", "8/10 going" or "Full · 10/10" for cards, lists and the map. */
+    val goingText: String
+        get() = when {
+            capacity == null -> "$attendees_count going"
+            isFull -> "Full · $attendees_count/$capacity"
+            else -> "$attendees_count/$capacity going"
+        }
+
     val latitude: Double get() = location.coordinates.getOrElse(1) { 0.0 }
     val longitude: Double get() = location.coordinates.getOrElse(0) { 0.0 }
 
     val startDate: Date? get() = DateUtils.parseIso(date_time)
 
-    /** Started, and not yet past the assumed [DURATION_MS] length. */
+
     fun isLive(now: Long = System.currentTimeMillis()): Boolean {
         val start = startDate?.time ?: return false
         return now in start..(start + DURATION_MS)
@@ -41,7 +48,6 @@ data class Event(
     }
 
     companion object {
-        /** Events have no end time yet, so treat each one as lasting 3 hours. */
         const val DURATION_MS = 3 * 60 * 60 * 1000L
     }
 }
@@ -66,13 +72,17 @@ data class EventCreateRequest(
     val tags: List<String> = emptyList(),
     val venue_name: String? = null,
     val address: String? = null,
+    /** Max guests; null = no limit. */
+    val capacity: Int? = null,
 )
 
 data class Comment(
     val _id: String,
     val text: String,
     val user: UserData?,
-    val createdAt: String? = null
+    val createdAt: String? = null,
+    val edited: Boolean = false,
+    val pending: Boolean = false,
 )
 
 /** An entry in a user's notification inbox (`users/{uid}/notifications`). */
@@ -119,6 +129,6 @@ object Categories {
 
     fun tagFor(label: String) = label.trim().lowercase()
 
-    /** Maps stored tags back to the labels shown in the UI (unknown tags are dropped). */
+
     fun labelsFor(tags: List<String>?): List<String> = all.filter { tagFor(it) in tags.orEmpty() }
 }
