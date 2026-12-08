@@ -15,7 +15,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.nearmeet.R
-import com.nearmeet.ui.theme.ElectricIndigo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -80,19 +79,17 @@ fun EventCoverImage(
     return photo != null
 }
 
-/** Meetup without a photo: a light brand-tinted surface with the logo watermark in the middle. */
+/** Meetup without a photo: a warm Bauhaus surface with the logo watermark in the middle. */
 @Composable
 fun CoverPlaceholder(modifier: Modifier = Modifier) {
     BoxWithConstraints(
-        modifier = modifier.background(
-            ElectricIndigo.copy(alpha = 0.10f).compositeOver(MaterialTheme.colorScheme.surface)
-        ),
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             painter = painterResource(R.drawable.logo_watermark),
             contentDescription = null,
-            tint = ElectricIndigo.copy(alpha = 0.22f),
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
             // Scales with the cover: ~40% of its height, never huge.
             modifier = Modifier.height((maxHeight * 0.4f).coerceIn(32.dp, 120.dp))
                 .aspectRatio(500f / 560f)

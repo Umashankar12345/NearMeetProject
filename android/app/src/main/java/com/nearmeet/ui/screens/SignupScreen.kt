@@ -1,5 +1,6 @@
 package com.nearmeet.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,8 +28,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nearmeet.ui.components.BrandMark
 import com.nearmeet.ui.components.GoogleSignInSection
+import com.nearmeet.ui.components.bauhausShadow
 import com.nearmeet.ui.theme.*
 import com.nearmeet.util.ValidationUtils
 
@@ -48,6 +51,7 @@ fun SignupScreen(
     var isPasswordVisible by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    val outline = MaterialTheme.colorScheme.outline
 
     val nameError = when {
         !submitted -> null
@@ -85,14 +89,26 @@ fun SignupScreen(
     ) {
         BrandMark(size = 80.dp, elevated = true)
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         Text(
-            text = "Create Account",
-            style = MaterialTheme.typography.headlineLarge,
-            color = ElectricIndigoDark,
-            fontWeight = FontWeight.ExtraBold
+            text = "NEARMEET",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 2.4.sp
         )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Text(
+            text = "CREATE ACCOUNT",
+            style = MaterialTheme.typography.displayLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Black
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
 
         Text(
             text = "Join local meetups and pulse with your city",
@@ -100,19 +116,25 @@ fun SignupScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text("Full Name") },
-            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = OutlineLight) },
+            label = { Text("FULL NAME", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) },
+            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
             isError = nameError != null,
             supportingText = nameError?.let { { Text(it) } },
             singleLine = true,
             enabled = !isLoading,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(2.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                focusedBorderColor = outline,
+                unfocusedBorderColor = outline
+            ),
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -121,14 +143,20 @@ fun SignupScreen(
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
-            label = { Text("Email Address") },
-            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = OutlineLight) },
+            label = { Text("EMAIL ADDRESS", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) },
+            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
             isError = emailError != null,
             supportingText = emailError?.let { { Text(it) } },
             singleLine = true,
             enabled = !isLoading,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(2.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                focusedBorderColor = outline,
+                unfocusedBorderColor = outline
+            ),
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -137,8 +165,8 @@ fun SignupScreen(
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("Password") },
-            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = OutlineLight) },
+            label = { Text("PASSWORD", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) },
+            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
             trailingIcon = {
                 IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
                     Icon(
@@ -154,30 +182,40 @@ fun SignupScreen(
             visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(2.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                focusedBorderColor = outline,
+                unfocusedBorderColor = outline
+            ),
             modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        Button(
-            onClick = { submit() },
-            enabled = !isLoading,
-            colors = ButtonDefaults.buttonColors(containerColor = CoralSunset),
-            shape = RoundedCornerShape(9999.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
-            } else {
-                Text(
-                    text = "Get Started →",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
+        Box(modifier = Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp)) {
+            Button(
+                onClick = { submit() },
+                enabled = !isLoading,
+                colors = ButtonDefaults.buttonColors(containerColor = BauhausYellow, contentColor = BauhausBlack),
+                border = BorderStroke(2.dp, outline),
+                shape = RoundedCornerShape(2.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .bauhausShadow(4.dp, outline, 2.dp)
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(color = BauhausBlack, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                } else {
+                    Text(
+                        text = "GET STARTED ->",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = BauhausBlack,
+                        fontWeight = FontWeight.Black
+                    )
+                }
             }
         }
 
@@ -189,10 +227,10 @@ fun SignupScreen(
 
         TextButton(onClick = onNavigateToLogin, enabled = !isLoading) {
             Text(
-                text = "Already have an account? Log in",
-                style = MaterialTheme.typography.bodyMedium,
-                color = ElectricIndigoDark,
-                fontWeight = FontWeight.SemiBold
+                text = "ALREADY HAVE AN ACCOUNT? LOG IN",
+                style = MaterialTheme.typography.labelMedium,
+                color = BauhausBlue,
+                fontWeight = FontWeight.Bold
             )
         }
     }

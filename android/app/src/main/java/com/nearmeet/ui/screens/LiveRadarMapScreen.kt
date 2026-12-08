@@ -3,11 +3,11 @@ package com.nearmeet.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -16,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +58,7 @@ fun LiveRadarMapScreen(
         feed.events.filter { (it.distance_m ?: Double.MAX_VALUE) <= range.meters }
     }
     val currentEvent = inRange.firstOrNull { it._id == selectedId }
+    val outline = MaterialTheme.colorScheme.outline
 
     Box(modifier = modifier.fillMaxSize()) {
         if (userLocation != null) {
@@ -90,31 +90,30 @@ fun LiveRadarMapScreen(
                         label = RANGES[i].label,
                         isSelected = rangeIndex == i,
                         onClick = { rangeIndex = i },
-                        icon = if (rangeIndex == i) Icons.Default.Place else null,
-                        modifier = Modifier.background(MaterialTheme.colorScheme.surface, RoundedCornerShape(9999.dp))
+                        icon = if (rangeIndex == i) Icons.Default.Place else null
                     )
                 }
             }
             if (userLocation != null) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(9999.dp),
-                    shadowElevation = 4.dp
+                    color = BauhausBlack,
+                    shape = RoundedCornerShape(2.dp),
+                    border = BorderStroke(2.dp, Color.White)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        PulsingDot(color = CoralSunset)
+                        PulsingDot(color = BauhausRed)
                         Text(
                             text = when {
-                                feed.isLoading -> "Scanning…"
-                                else -> "${inRange.size} meetup${if (inRange.size == 1) "" else "s"} within ${range.label.removePrefix("< ").substringAfter("(").removeSuffix(")")}"
+                                feed.isLoading -> "SCANNING..."
+                                else -> "${inRange.size} MEETUP${if (inRange.size == 1) "" else "S"} WITHIN ${range.label.removePrefix("< ").substringAfter("(").removeSuffix(")").uppercase()}"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = ElectricIndigoDark,
-                            fontWeight = FontWeight.ExtraBold
+                            color = Color.White,
+                            fontWeight = FontWeight.Black
                         )
                     }
                 }
@@ -123,34 +122,39 @@ fun LiveRadarMapScreen(
 
         // Recenter
         if (userLocation != null) {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = CircleShape,
-                shadowElevation = 4.dp,
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = if (currentEvent != null) 230.dp else 150.dp)
-                    .size(48.dp)
-                    .clickable {
-                        recenterCount++
-                        onRecenter()
-                    }
+                    .padding(end = 3.dp, bottom = 3.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.MyLocation, contentDescription = "Center on my location", tint = ElectricIndigo, modifier = Modifier.size(22.dp))
+                Surface(
+                    color = BauhausYellow,
+                    shape = RoundedCornerShape(2.dp),
+                    border = BorderStroke(2.dp, outline),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .bauhausShadow(3.dp, outline, 2.dp)
+                        .clickable {
+                            recenterCount++
+                            onRecenter()
+                        }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.MyLocation, contentDescription = "Center on my location", tint = BauhausBlack, modifier = Modifier.size(22.dp))
+                    }
                 }
             }
         }
 
         // Bottom sheet
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-            shadowElevation = 12.dp,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
         ) {
+            HorizontalDivider(thickness = 2.dp, color = outline)
             when {
                 currentEvent != null -> SelectedEventSheet(
                     event = currentEvent,
@@ -162,8 +166,8 @@ fun LiveRadarMapScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Default.TouchApp, contentDescription = null, tint = ElectricIndigo)
-                    Text("Tap a pin to see the meetup.", style = MaterialTheme.typography.bodyMedium)
+                    Icon(Icons.Default.TouchApp, contentDescription = null, tint = BauhausBlue)
+                    Text("Tap a pin to see the meetup.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 }
                 userLocation != null && feed.events.isNotEmpty() -> StatusMessage(
                     icon = Icons.Default.Radar,
@@ -188,32 +192,46 @@ fun LiveRadarMapScreen(
 @Composable
 private fun SelectedEventSheet(event: Event, onOpen: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
+    val outline = MaterialTheme.colorScheme.outline
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen)
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)
+            .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(eventWhen(event), style = MaterialTheme.typography.labelMedium, color = OutlineLight)
+            Surface(
+                color = BauhausRed,
+                shape = RoundedCornerShape(2.dp),
+                border = BorderStroke(1.5.dp, outline)
+            ) {
+                Text(
+                    eventWhen(event).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
             IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Close") }
         }
-        Column(modifier = Modifier.padding(end = 8.dp)) {
+        Column(modifier = Modifier.padding(end = 4.dp)) {
             Text(
-                event.title,
+                event.title.uppercase(),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Black,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = listOfNotNull(
                     event.venue_name,
-                    "${event.goingText}",
+                    event.goingText,
                     "${event.hype_index} hype"
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
@@ -223,22 +241,32 @@ private fun SelectedEventSheet(event: Event, onOpen: () -> Unit, onClose: () -> 
             )
             Spacer(modifier = Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onOpen,
-                    colors = ButtonDefaults.buttonColors(containerColor = ElectricIndigo),
-                    shape = RoundedCornerShape(9999.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("View Details & RSVP", fontWeight = FontWeight.Bold)
+                Box(modifier = Modifier.weight(1f).padding(end = 3.dp, bottom = 3.dp)) {
+                    Button(
+                        onClick = onOpen,
+                        colors = ButtonDefaults.buttonColors(containerColor = BauhausYellow, contentColor = BauhausBlack),
+                        border = BorderStroke(2.dp, outline),
+                        shape = RoundedCornerShape(2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bauhausShadow(3.dp, outline, 2.dp)
+                    ) {
+                        Text("VIEW DETAILS & RSVP", fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
                 event.distance_m?.let { meters ->
                     OutlinedButton(
                         onClick = { openWalkingDirections(context, event) },
-                        shape = RoundedCornerShape(9999.dp)
+                        border = BorderStroke(2.dp, outline),
+                        shape = RoundedCornerShape(2.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
                     ) {
-                        Icon(Icons.Default.DirectionsWalk, contentDescription = "Walking directions")
+                        Icon(Icons.Default.DirectionsWalk, contentDescription = "Walking directions", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("${DistanceUtils.walkingMinutes(meters)} min")
+                        Text("${DistanceUtils.walkingMinutes(meters)} MIN", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

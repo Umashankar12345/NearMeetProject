@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/>
+<meta content="mobile_tab" name="shell-type"/>
+<title>NearMeet</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+    @layer base {
+      html, body {
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        background-color: #f5f0e8;
+        color: #1a1a1a;
+      }
+      body {
+        overscroll-behavior-y: none;
+        -webkit-tap-highlight-color: transparent;
+        min-height: max(884px, 100dvh);
+      }
+      .pb-safe {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      .pt-safe {
+        padding-top: env(safe-area-inset-top, 0px);
+      }
+      main > :first-child {
+        margin-top: 0 !important;
+      }
+      main > :last-child {
+        margin-bottom: 0 !important;
+      }
+    }
+    ::-webkit-scrollbar {
+      display: none;
+    }
+  </style>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "background": "#f5f0e8",
+            "secondary-fixed": "#ffdad6",
+            "on-primary-fixed": "#1a1a1a",
+            "surface": "#f5f0e8",
+            "on-secondary-fixed-variant": "#1a1a1a",
+            "on-error": "#ffffff",
+            "error": "#cc0000",
+            "inverse-surface": "#1a1a1a",
+            "surface-container-low": "#f2ede5",
+            "surface-container": "#eee9e0",
+            "secondary-fixed-dim": "#ffb3ab",
+            "surface-dim": "#d6d1c9",
+            "tertiary-fixed-dim": "#a8c6ff",
+            "surface-container-highest": "#e2ddd4",
+            "outline-variant": "#d0cbc3",
+            "surface-tint": "#1a1a1a",
+            "on-error-container": "#93000a",
+            "on-primary-fixed-variant": "#1a1a1a",
+            "on-background": "#1a1a1a",
+            "surface-variant": "#e8e3da",
+            "on-tertiary": "#ffffff",
+            "on-surface-variant": "#4a4a4a",
+            "on-primary": "#ffffff",
+            "outline": "#1a1a1a",
+            "surface-container-high": "#e8e3da",
+            "inverse-on-surface": "#f5f0e8",
+            "surface-bright": "#faf7f2",
+            "primary": "#1a1a1a",
+            "on-secondary-container": "#1a1a1a",
+            "secondary-container": "#ffdad6",
+            "on-primary-container": "#1a1a1a",
+            "primary-fixed": "#ffcc00",
+            "secondary": "#e63b2e",
+            "error-container": "#ffdad6",
+            "on-tertiary-fixed": "#1a1a1a",
+            "on-secondary-fixed": "#1a1a1a",
+            "on-surface": "#1a1a1a",
+            "on-secondary": "#1a1a1a",
+            "on-tertiary-container": "#1a1a1a",
+            "tertiary-fixed": "#d6e3ff",
+            "tertiary": "#0055ff",
+            "surface-container-lowest": "#ffffff",
+            "tertiary-container": "#d6e3ff",
+            "primary-fixed-dim": "#e6b800",
+            "inverse-primary": "#f5f0e8",
+            "primary-container": "#ffcc00",
+            "on-tertiary-fixed-variant": "#1a1a1a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "sm": "0.25rem",
+            "lg": "0.25rem",
+            "xl": "0.25rem",
+            "full": "0.25rem"
+          },
+          "spacing": {
+            "margin": "1rem",
+            "space-md": "1rem",
+            "space-lg": "1.5rem",
+            "gutter": "1rem",
+            "margin-tablet": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-sm": "0.5rem",
+            "margin-desktop": "2rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline": ["Space Grotesk", "sans-serif"],
+            "display": ["Space Grotesk", "sans-serif"],
+            "body": ["Inter", "sans-serif"],
+            "label": ["Space Grotesk", "sans-serif"]
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-surface text-on-surface font-body text-[14px] flex flex-col min-h-screen">
+<header class="fixed top-0 w-full z-50 pt-safe bg-surface border-b-2 border-[#1a1a1a]">
+<div class="h-16 px-space-md flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm shrink-0">
+<img alt="NearMeet Logo" class="h-8 w-8 object-cover rounded-[4px] border-2 border-[#1a1a1a]" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAG01JVWis0DGG-q9WdjimSyTTFZk8FvgNCGZQ8xnicNOKArgPbFImOOfRZ5y_h57FV0xBkdviYEfNh64DU3dByKj_vkJytCXQiBtA-TsmKAsSIovVoPSEVItTnlS4tN5JtPl5bJPRZn3SPou3M25z2IBeOaFfcjVc9RzRSMS_fWSEBzW_ZXeFGZr_wh_mAUE5smSM5w4hNt0MxGgdSArjx0xlE8AQHH_asRIhvlA"/>
+<span class="font-headline font-bold text-[18px] text-[#1a1a1a] tracking-tight uppercase">NearMeet</span>
+</div>
+<button class="flex items-center gap-space-xs py-1 px-2.5 bg-surface-container-lowest border-2 border-[#1a1a1a] rounded-[4px] text-[#1a1a1a] hover:bg-primary-container transition-colors">
+<span class="material-symbols-outlined text-secondary text-[18px]">location_on</span>
+<span class="font-label font-bold text-[12px] truncate max-w-[110px]">Lower East Side, NYC</span>
+<span class="material-symbols-outlined text-[#1a1a1a] text-[16px]">expand_more</span>
+</button>
+<div class="flex items-center gap-space-xs shrink-0">
+<button class="relative w-10 h-10 flex items-center justify-center rounded-[4px] border-2 border-[#1a1a1a] bg-surface-container-lowest hover:bg-primary-container transition-colors text-[#1a1a1a]">
+<span class="material-symbols-outlined text-[22px]">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-[2px] bg-secondary border border-[#1a1a1a]"></span>
+</button>
+<div class="w-10 h-10 flex items-center justify-center">
+<img alt="Profile" class="w-10 h-10 rounded-[4px] object-cover border-2 border-[#1a1a1a]" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB8J0uuUn6nzFOFkARSdRICIBuSXslKcqfUyq_oxOAff0mnndy4rxc44lzWDXW1E8xhYHGCD_I3bWh22Oq_DYvnDBJx5MnvwOqIrUCZvhc5KEV2-CBKWbdgxzyHSPHdlMqUkxfouN7emu7akEBMmO4mlf48Jqa6ZYebPIgp2hQBRSKbz0pYXs99ypwU-PIawP5rPy7QUTgZ-is9rLoftc7wYGGL-44zajnVoznQ4A"/>
+</div>
+</div>
+</div>
+</header>
+<main class="flex flex-col relative w-full pt-16 pb-28 bg-surface min-h-screen"><div class="flex flex-col w-full">
+<!-- Search & Filter Bar -->
+<section class="px-4 pt-4 pb-2">
+<div class="flex items-stretch gap-2.5">
+<div class="flex-1 flex items-center bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] px-3 py-2.5 min-w-0">
+<span class="material-symbols-outlined text-on-surface text-[20px] mr-2 shrink-0">search</span>
+<input class="w-full bg-transparent text-on-surface placeholder-on-surface-variant font-body text-[14px] focus:outline-none min-w-0" id="discover-search" placeholder="Search vibes, rooftops, pop-ups..." type="text"/>
+</div>
+<button aria-label="Filter events" class="w-12 flex items-center justify-center bg-primary-container text-on-primary-container border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] active:translate-y-0.5 transition-transform shrink-0" id="filter-toggle-btn" type="button">
+<span class="material-symbols-outlined text-[22px]">tune</span>
+</button>
+</div>
+<!-- Collapsible Quick Filter Drawer -->
+<div class="hidden mt-3 p-3 bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_#1a1a1a]" id="filter-drawer">
+<div class="flex items-center justify-between mb-2">
+<span class="font-label font-bold text-[11px] uppercase tracking-wider text-on-surface">Quick Filters</span>
+<button class="font-label font-bold text-[11px] uppercase text-tertiary underline" id="filter-reset-btn" type="button">Reset</button>
+</div>
+<div class="flex flex-wrap gap-2">
+<button class="filter-pill px-2.5 py-1 text-[11px] font-label font-bold uppercase border-2 border-outline bg-primary-container text-on-primary-container" type="button">Under 1 Mile</button>
+<button class="filter-pill px-2.5 py-1 text-[11px] font-label font-bold uppercase border-2 border-outline bg-surface-container-lowest text-on-surface" type="button">Free Entry</button>
+<button class="filter-pill px-2.5 py-1 text-[11px] font-label font-bold uppercase border-2 border-outline bg-surface-container-lowest text-on-surface" type="button">High Hype (80%+)</button>
+</div>
+</div>
+</section>
+<!-- Horizontal Category Chips -->
+<section class="py-2">
+<div class="flex items-center gap-2 overflow-x-auto px-4 pb-1">
+<button class="category-chip shrink-0 px-3 py-1.5 border-2 border-outline bg-primary text-on-primary font-label font-bold text-[12px] uppercase tracking-wide shadow-[3px_3px_0px_#1a1a1a] active:translate-y-0.5 transition-all" type="button">
+        Trending Today
+      </button>
+<button class="category-chip shrink-0 px-3 py-1.5 border-2 border-outline bg-secondary text-on-primary font-label font-bold text-[12px] uppercase tracking-wide shadow-[3px_3px_0px_#1a1a1a] active:translate-y-0.5 transition-all" type="button">
+        Starting Soon (&lt;1h)
+      </button>
+<button class="category-chip shrink-0 px-3 py-1.5 border-2 border-outline bg-surface-container-lowest text-on-surface font-label font-bold text-[12px] uppercase tracking-wide shadow-[3px_3px_0px_#1a1a1a] active:translate-y-0.5 transition-all" type="button">
+        Under 0.5 mi
+      </button>
+<button class="category-chip shrink-0 px-3 py-1.5 border-2 border-outline bg-surface-container-lowest text-on-surface font-label font-bold text-[12px] uppercase tracking-wide shadow-[3px_3px_0px_#1a1a1a] active:translate-y-0.5 transition-all" type="button">
+        Free Entry
+      </button>
+<button class="category-chip shrink-0 px-3 py-1.5 border-2 border-outline bg-surface-container-lowest text-on-surface font-label font-bold text-[12px] uppercase tracking-wide shadow-[3px_3px_0px_#1a1a1a] active:translate-y-0.5 transition-all" type="button">
+        Late Night
+      </button>
+</div>
+</section>
+<!-- Featured AI Vibe Match Card -->
+<section class="px-4 py-3">
+<div class="bg-primary-container text-on-primary-container border-2 border-outline shadow-[6px_6px_0px_#1a1a1a] p-4 flex flex-col gap-3">
+<div class="flex items-center justify-between gap-2">
+<div class="inline-flex items-center gap-1.5 bg-primary text-on-primary px-2.5 py-1 border-2 border-outline">
+<span class="material-symbols-outlined text-[16px] text-primary-container" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+<span class="font-label font-bold text-[11px] uppercase tracking-wider">AI VIBE MATCH • FRIDAY DROP</span>
+</div>
+<span class="font-label font-bold text-[12px] uppercase bg-surface-container-lowest text-on-surface px-2 py-0.5 border-2 border-outline">98% MATCH</span>
+</div>
+<div class="relative w-full h-44 border-2 border-outline overflow-hidden bg-surface-container-lowest">
+<img class="w-full h-full object-cover" data-alt="Editorial street photography of an intimate Lower East Side rooftop gathering at golden hour, young creatives holding natural wine glasses near warm string lights and analog synthesizers, bold Bauhaus-inspired high contrast shadows, warm yellow and deep charcoal tones, energetic urban atmosphere" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB0ONmjsi6vFw4OA-GKGqW5YU8enE1mErlZS6ShcMlvJxqqqI8ygX57jiZAg52iQ9AILeZGB617bwlt3nQXuWz1XAnOtlxN1-zSIOUrcDmULYBW1XBhePGqOWgXGm9xLQ4yH1nxVA8xEeTode0Nkb0-8dGOshrpjET84lcF0ITLd2TyFU7no9qOUNMm0LCUj7CO_eZSEz71KYcrq9C0J-FKm6s81SgncnM4UfLWZQ"/>
+<div class="absolute bottom-2 left-2 bg-secondary text-on-primary px-2 py-0.5 border-2 border-outline font-label font-bold text-[11px] uppercase">
+          42 / 50 SPOTS CLAIMED
+        </div>
+</div>
+<div class="flex flex-col gap-1">
+<h2 class="font-headline font-bold text-[24px] leading-[1.1] uppercase tracking-tight text-on-primary-container">
+          ROOFTOP SYNTH &amp; NATURAL WINE
+        </h2>
+<p class="font-body text-[13px] text-on-primary-container font-semibold">
+          Orchard St. Rooftop • Tonight 8:00 PM • 0.3 mi away
+        </p>
+</div>
+<div class="flex items-center gap-2 pt-1">
+<button class="flex-1 py-2.5 px-4 bg-primary text-on-primary border-2 border-outline font-label font-bold text-[13px] uppercase tracking-wider hover:bg-surface-container-lowest hover:text-on-surface transition-colors active:translate-y-0.5" id="drop-join-btn" type="button">
+          JOIN FRIDAY DROP
+        </button>
+<button aria-label="Save event" class="w-11 h-11 flex items-center justify-center bg-surface-container-lowest text-on-surface border-2 border-outline active:translate-y-0.5" type="button">
+<span class="material-symbols-outlined text-[20px]">bookmark</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Happening Right Now Horizontal Section -->
+<section class="py-3">
+<div class="px-4 pb-2.5 flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="w-3 h-3 bg-secondary border-2 border-outline inline-block animate-pulse"></span>
+<h3 class="font-headline font-bold text-[18px] uppercase tracking-tight text-on-surface">HAPPENING RIGHT NOW</h3>
+</div>
+<a class="font-label font-bold text-[12px] uppercase text-tertiary underline" href="#">See All</a>
+</div>
+<div class="flex gap-4 overflow-x-auto px-4 pb-3">
+<!-- Live Card 1 -->
+<article class="w-[250px] shrink-0 bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] flex flex-col">
+<div class="relative h-32 border-b-2 border-outline overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Moody interior of a Japanese-inspired vinyl listening bar in NYC, warm amber glow from vacuum tube amplifiers, shelves of records, crowd of stylish locals listening intently, graphic high-contrast editorial style" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC8-KGPRXDU3yNz_KNt9SDFjQ0FPRDdug8n72MLkYY-J9HSLn6_7bIRRHY3oVslgO9Cwn_gl-wcto_R113mJZB4eqYvVbO-13_HCCe6JApiUWWBE5K4pQghOUu0MuGr7yUHVUp1Sx7T_s7umnjT2fuKAt0BovmfDe3kKPb7iSeavsx0WkAZP0LJT5BcrbNW0LGkdaZWENVpobEFZsQDa_FrHFW08-3TZvsiqunLSQ"/>
+<span class="absolute top-2 left-2 bg-primary text-on-primary px-2 py-0.5 border-2 border-outline font-label font-bold text-[10px] uppercase">0.2 MI</span>
+<span class="absolute top-2 right-2 bg-primary-container text-on-primary-container px-2 py-0.5 border-2 border-outline font-label font-bold text-[10px] uppercase">🔥 94% HYPE</span>
+</div>
+<div class="p-3 flex flex-col gap-1.5">
+<h4 class="font-headline font-bold text-[16px] uppercase leading-tight text-on-surface truncate">VINYL LISTENING BAR</h4>
+<p class="font-body text-[12px] text-on-surface-variant"> Ludlow St • Now – 11:30 PM</p>
+<div class="flex items-center justify-between pt-1">
+<span class="font-label font-bold text-[11px] uppercase text-tertiary">18 Friends Nearby</span>
+<span class="material-symbols-outlined text-[18px] text-on-surface">arrow_forward</span>
+</div>
+</div>
+</article>
+<!-- Live Card 2 -->
+<article class="w-[250px] shrink-0 bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] flex flex-col">
+<div class="relative h-32 border-b-2 border-outline overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Vibrant night market street taco pop-up under neon red and yellow signs, steam rising from a flat-top grill, diverse young crowd laughing and eating, raw brutalist street photography aesthetic" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCSUTK2e_PpKPMTfs3WLhrBz74uSWeB_BUul-Lh0IyY9kTny_1nEZ3PTLOk00uVXIkcAbMmZZzw1SvnF_hpFf-wdIDLTB3yfOmbXCgKp-AhLNP8NLzqJwUtdjeZIqFp13KXnp4ioa36NO1pciincC_MT-01QcPC77k0jiUdJ6PTr0LVz244ObQeENT8dzVa_XvCw28oTCrT_S-alqUBEn6bsLM1efCz9wgW7S1ivg"/>
+<span class="absolute top-2 left-2 bg-primary text-on-primary px-2 py-0.5 border-2 border-outline font-label font-bold text-[10px] uppercase">0.4 MI</span>
+<span class="absolute top-2 right-2 bg-secondary text-on-primary px-2 py-0.5 border-2 border-outline font-label font-bold text-[10px] uppercase">🔥 88% HYPE</span>
+</div>
+<div class="p-3 flex flex-col gap-1.5">
+<h4 class="font-headline font-bold text-[16px] uppercase leading-tight text-on-surface truncate">STREET TACO POP-UP</h4>
+<p class="font-body text-[12px] text-on-surface-variant">Essex Market • Now – 10:00 PM</p>
+<div class="flex items-center justify-between pt-1">
+<span class="font-label font-bold text-[11px] uppercase text-tertiary">Free Tasting</span>
+<span class="material-symbols-outlined text-[18px] text-on-surface">arrow_forward</span>
+</div>
+</div>
+</article>
+<!-- Live Card 3 -->
+<article class="w-[250px] shrink-0 bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] flex flex-col">
+<div class="relative h-32 border-b-2 border-outline overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Contemporary art gallery after-hours opening in Lower East Side, bold geometric Bauhaus paintings on white concrete walls, energetic crowd with drinks, crisp architectural lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCCyGVTB6DKWnOLKgFmpdw6XUSlqsgelfb655yb7uiAMU0fFhKaka3lSa9jJ3jCFY8h-Z2mUzGxyUw70li5aUtKorfPQ6XIDLA1fso-7nkKjTViIp4uA9wlsqw_2iGuh2K_8A_SIC0_QGqnqr_X-J-Cb0pVuz2aIeiQg0meEcwmRwnfgkYg6cA0Aw76_bp2GCR-_r3cwlvAtuf2dPdccNS7TK9zHcv4pbtXt2lvMw"/>
+<span class="absolute top-2 left-2 bg-primary text-on-primary px-2 py-0.5 border-2 border-outline font-label font-bold text-[10px] uppercase">0.7 MI</span>
+<span class="absolute top-2 right-2 bg-primary-container text-on-primary-container px-2 py-0.5 border-2 border-outline font-label font-bold text-[10px] uppercase">🔥 81% HYPE</span>
+</div>
+<div class="p-3 flex flex-col gap-1.5">
+<h4 class="font-headline font-bold text-[16px] uppercase leading-tight text-on-surface truncate">GALLERY AFTER-HOURS</h4>
+<p class="font-body text-[12px] text-on-surface-variant">Bowery • Now – 12:00 AM</p>
+<div class="flex items-center justify-between pt-1">
+<span class="font-label font-bold text-[11px] uppercase text-tertiary">Open Bar</span>
+<span class="material-symbols-outlined text-[18px] text-on-surface">arrow_forward</span>
+</div>
+</div>
+</article>
+</div>
+</section>
+<!-- Community Hype Feed Vertical Section -->
+<section class="px-4 pt-2 pb-6 flex flex-col gap-4">
+<div class="flex items-center justify-between">
+<h3 class="font-headline font-bold text-[18px] uppercase tracking-tight text-on-surface">COMMUNITY HYPE FEED</h3>
+<span class="font-label font-bold text-[11px] uppercase bg-surface-container-high px-2 py-1 border-2 border-outline text-on-surface">LIVE PULSE</span>
+</div>
+<!-- Feed Card 1 -->
+<article class="bg-surface-container-lowest border-2 border-outline shadow-[5px_5px_0px_#1a1a1a] p-4 flex flex-col gap-3">
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2.5 min-w-0">
+<img class="w-9 h-9 object-cover border-2 border-outline shrink-0" data-alt="Portrait of a young creative DJ wearing bold round glasses and a yellow beanie, warm studio lighting, crisp graphic framing" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA68ago9JepnrvtxI-urCirmcA2JH0PMidBTWXDIGOrL0TkesoW6IyvFNLcVnrtpRdKhjyuYHRSus-3D9VBS5tS4OPiC3Y4cd_D84LLryPWFnNICOO41ZYv0SH-67436pbkOsUUSprMuTJUfNW43q96scOz34tqnuUj3abssOcxXOaW5lFOK9KyH5Wa7x-5NkiMpn1PJi0wkd6BDMmrSUkVkMS-kwc9Q-1cV8jelg"/>
+<div class="min-w-0">
+<p class="font-label font-bold text-[13px] uppercase text-on-surface truncate">DJ KAI_NYC</p>
+<p class="font-body text-[11px] text-on-surface-variant truncate">Hosted • 12m ago • 0.5 mi</p>
+</div>
+</div>
+<span class="px-2 py-0.5 bg-tertiary text-on-tertiary border-2 border-outline font-label font-bold text-[10px] uppercase shrink-0">MUSIC</span>
+</div>
+<div class="relative h-48 border-2 border-outline overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Underground warehouse dance party with stark geometric yellow and blue stage lighting, silhouettes of people dancing, raw analog film grain aesthetic" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAEEF3e6nfsycneG8BNqKyXvwEqVdNTIie4A_iPJjY3hK6JP_dVfMZTkjgy0TAjjDzShPkQayIDHc4erT4Ftmiho19Erg6c1l2g8GGttWY8QQZJMnWytrQwgCvO9Dbm2rHKFRrUKpWtuNK5RovnlskuDIq1f0XXY5j6MUzZGwA69C6JVMT28vv-3vsCzSiMLzNTHfijI3Tp1WO2X6qITQ5DZsQYkQnG1jhbyE45Yg"/>
+<div class="absolute bottom-2 right-2 bg-primary text-on-primary px-2 py-1 border-2 border-outline font-label font-bold text-[11px] uppercase">
+          TONIGHT • 10:30 PM
+        </div>
+</div>
+<div>
+<h4 class="font-headline font-bold text-[20px] uppercase leading-tight text-on-surface">BASEMENT HOUSE &amp; BREAKS</h4>
+<p class="font-body text-[13px] text-on-surface-variant mt-1">Secret basement off Delancey. Bring good energy, zero phones on the dancefloor.</p>
+</div>
+<!-- Sentiment Bar -->
+<div class="bg-surface-container p-2.5 border-2 border-outline flex flex-col gap-1.5">
+<div class="flex items-center justify-between text-[11px] font-label font-bold uppercase">
+<span class="text-on-surface">COMMUNITY SENTIMENT</span>
+<span class="text-secondary">87% ELECTRIC</span>
+</div>
+<div class="w-full h-3 bg-surface-container-lowest border-2 border-outline flex overflow-hidden">
+<div class="h-full bg-primary-container" style="width: 87%;"></div>
+<div class="h-full bg-secondary" style="width: 13%;"></div>
+</div>
+</div>
+<!-- Action Buttons -->
+<div class="flex items-center gap-2.5 pt-1">
+<button class="rsvp-btn flex-1 py-2.5 px-3 bg-primary-container text-on-primary-container border-2 border-outline font-label font-bold text-[12px] uppercase tracking-wider shadow-[3px_3px_0px_#1a1a1a] active:translate-y-0.5 transition-all" type="button">
+          RSVP FREE
+        </button>
+<button class="hype-btn py-2.5 px-4 bg-surface-container-lowest text-on-surface border-2 border-outline font-label font-bold text-[12px] uppercase tracking-wider shadow-[3px_3px_0px_#1a1a1a] active:translate-y-0.5 transition-all flex items-center gap-1.5" data-count="142" type="button">
+<span class="material-symbols-outlined text-[16px] text-secondary" style="font-variation-settings: 'FILL' 1;">local_fire_department</span>
+<span>HYPE IT (142)</span>
+</button>
+</div>
+</article>
+<!-- Feed Card 2 -->
+<article class="bg-surface-container-lowest border-2 border-outline shadow-[5px_5px_0px_#1a1a1a] p-4 flex flex-col gap-3">
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2.5 min-w-0">
+<img class="w-9 h-9 object-cover border-2 border-outline shrink-0" data-alt="Portrait of a smiling street artist holding a sketchbook in front of a bold red mural, natural daylight, Neo-Brutalist editorial photography" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAlpMCt-bOl2C_ALd_vACZZ2n0OiWV60hxme9__zxN-90X9vSgFl3fdoaN9g7EKyDCMN45C-RKPuH9WQLytq6y_yCXwjeYBQkuSgUBIKXhmkl-Vf1v9FxWBxltERBytja0XoFmsmtFS2APXMKtpcWuKTyCHP6mQhwZmdQpVh1nmL7k_4sF3uCC_wfBvHbami5cZymWZK7pXqriRu-uU04zhTECG6MRWYmoF3tJPDw"/>
+<div class="min-w-0">
+<p class="font-label font-bold text-[13px] uppercase text-on-surface truncate">LES_SKETCH_CLUB</p>
+<p class="font-body text-[11px] text-on-surface-variant truncate">Hosted • 34m ago • 0.3 mi</p>
+</div>
+</div>
+<span class="px-2 py-0.5 bg-secondary text-on-primary border-2 border-outline font-label font-bold text-[10px] uppercase shrink-0">ART &amp; ZINES</span>
+</div>
+<div class="relative h-48 border-2 border-outline overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Overhead shot of a long wooden table covered in colorful risograph zines, markers, scissors, and iced coffees, hands sketching together, bright daylight, high-contrast Bauhaus color palette" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBtyQJd0ftUhMLp9i8JnUueP0kirxvsNUIplSpPzRmKusC-LIINFiquwgtg-WrnK2FYf1ziPJtRnxIQmisFmxT9OxDFUKa5JVxVy12v4k2-XVoSkyey4JsFWQPl-uMLxKyJ6-3tL5H_hLpGnit9UI-i5XjoifARSuQYot3eDGo2Pe_tp6ejd3kNtko15dNhxkyyug7BTvSaexg9SSR7Ah31fKWcgKxBsXl5RZO8Dg"/>
+<div class="absolute bottom-2 right-2 bg-primary text-on-primary px-2 py-1 border-2 border-outline font-label font-bold text-[11px] uppercase">
+          SAT • 2:00 PM
+        </div>
+</div>
+<div>
+<h4 class="font-headline font-bold text-[20px] uppercase leading-tight text-on-surface">RISOGRAPH ZINE &amp; COFFEE JAM</h4>
+<p class="font-body text-[13px] text-on-surface-variant mt-1">All paper and ink supplied. Print your own 8-page mini zine in two hours.</p>
+</div>
+<!-- Sentiment Bar -->
+<div class="bg-surface-container p-2.5 border-2 border-outline flex flex-col gap-1.5">
+<div class="flex items-center justify-between text-[11px] font-label font-bold uppercase">
+<span class="text-on-surface">COMMUNITY SENTIMENT</span>
+<span class="text-tertiary">92% CHILL &amp; CREATIVE</span>
+</div>
+<div class="w-full h-3 bg-surface-container-lowest border-2 border-outline flex overflow-hidden">
+<div class="h-full bg-tertiary" style="width: 92%;"></div>
+<div class="h-full bg-primary-container" style="width: 8%;"></div>
+</div>
+</div>
+<!-- Action Buttons -->
+<div class="flex items-center gap-2.5 pt-1">
+<button class="rsvp-btn flex-1 py-2.5 px-3 bg-primary-container text-on-primary-container border-2 border-outline font-label font-bold text-[12px] uppercase tracking-wider shadow-[3px_3px_0px_#1a1a1a] active:translate-y-0.5 transition-all" type="button">
+          RSVP FREE
+        </button>
+<button class="hype-btn py-2.5 px-4 bg-surface-container-lowest text-on-surface border-2 border-outline font-label font-bold text-[12px] uppercase tracking-wider shadow-[3px_3px_0px_#1a1a1a] active:translate-y-0.5 transition-all flex items-center gap-1.5" data-count="89" type="button">
+<span class="material-symbols-outlined text-[16px] text-secondary" style="font-variation-settings: 'FILL' 1;">local_fire_department</span>
+<span>HYPE IT (89)</span>
+</button>
+</div>
+</article>
+</section>
+<script>
+    (function () {
+      const filterBtn = document.getElementById('filter-toggle-btn');
+      const filterDrawer = document.getElementById('filter-drawer');
+      if (filterBtn && filterDrawer) {
+        filterBtn.addEventListener('click', () => {
+          filterDrawer.classList.toggle('hidden');
+        });
+      }
+
+      document.querySelectorAll('.filter-pill').forEach((pill) => {
+        pill.addEventListener('click', () => {
+          pill.classList.toggle('bg-primary-container');
+          pill.classList.toggle('text-on-primary-container');
+          pill.classList.toggle('bg-surface-container-lowest');
+          pill.classList.toggle('text-on-surface');
+        });
+      });
+
+      document.querySelectorAll('.category-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          document.querySelectorAll('.category-chip').forEach((c) => {
+            c.classList.remove('bg-primary', 'text-on-primary');
+            if (!c.classList.contains('bg-secondary')) {
+              c.classList.add('bg-surface-container-lowest', 'text-on-surface');
+            }
+          });
+          chip.classList.remove('bg-surface-container-lowest', 'text-on-surface');
+          chip.classList.add('bg-primary', 'text-on-primary');
+        });
+      });
+
+      const dropBtn = document.getElementById('drop-join-btn');
+      if (dropBtn) {
+        dropBtn.addEventListener('click', () => {
+          if (dropBtn.dataset.joined === 'true') {
+            dropBtn.dataset.joined = 'false';
+            dropBtn.textContent = 'JOIN FRIDAY DROP';
+            dropBtn.classList.remove('bg-secondary');
+            dropBtn.classList.add('bg-primary');
+          } else {
+            dropBtn.dataset.joined = 'true';
+            dropBtn.textContent = 'DROP CLAIMED ✓';
+            dropBtn.classList.remove('bg-primary');
+            dropBtn.classList.add('bg-secondary');
+          }
+        });
+      }
+
+      document.querySelectorAll('.rsvp-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (btn.dataset.going === 'true') {
+            btn.dataset.going = 'false';
+            btn.textContent = 'RSVP FREE';
+            btn.classList.remove('bg-primary', 'text-on-primary');
+            btn.classList.add('bg-primary-container', 'text-on-primary-container');
+          } else {
+            btn.dataset.going = 'true';
+            btn.textContent = 'GOING ✓';
+            btn.classList.remove('bg-primary-container', 'text-on-primary-container');
+            btn.classList.add('bg-primary', 'text-on-primary');
+          }
+        });
+      });
+
+      document.querySelectorAll('.hype-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          let count = parseInt(btn.dataset.count || '0', 10);
+          if (btn.dataset.hyped === 'true') {
+            btn.dataset.hyped = 'false';
+            count -= 1;
+            btn.classList.remove('bg-secondary-container');
+            btn.classList.add('bg-surface-container-lowest');
+          } else {
+            btn.dataset.hyped = 'true';
+            count += 1;
+            btn.classList.remove('bg-surface-container-lowest');
+            btn.classList.add('bg-secondary-container');
+          }
+          btn.dataset.count = String(count);
+          const label = btn.querySelector('span:last-child');
+          if (label) {
+            label.textContent = `HYPE IT (${count})`;
+          }
+        });
+      });
+    })();
+  </script>
+</div></main>
+<nav class="fixed bottom-0 w-full z-50 pb-safe pointer-events-none" data-active-classes="text-[#1a1a1a] font-bold">
+<div class="px-space-md pb-space-sm">
+<div class="pointer-events-auto h-16 bg-surface-container-lowest border-2 border-[#1a1a1a] shadow-[4px_4px_0px_#1a1a1a] rounded-[4px] flex items-center justify-around px-space-xs">
+<a class="flex flex-col items-center justify-center w-14 h-12 rounded-[4px] text-on-surface-variant hover:text-[#1a1a1a] transition-all" data-path="discover" href="#">
+<span class="material-symbols-outlined text-[24px]">explore</span>
+<span class="font-label text-[10px] mt-0.5 uppercase">Discover</span>
+</a>
+<a class="flex flex-col items-center justify-center w-14 h-12 rounded-[4px] text-on-surface-variant hover:text-[#1a1a1a] transition-all" data-path="live-map" href="#">
+<span class="material-symbols-outlined text-[24px]">fmd_good</span>
+<span class="font-label text-[10px] mt-0.5 uppercase">Live Map</span>
+</a>
+<a class="flex items-center justify-center w-12 h-12 rounded-[4px] bg-primary-container text-[#1a1a1a] border-2 border-[#1a1a1a] active:translate-y-0.5 transition-all" data-path="create-event" href="#">
+<span class="material-symbols-outlined text-[26px]">add</span>
+</a>
+<a class="flex flex-col items-center justify-center w-14 h-12 rounded-[4px] text-on-surface-variant hover:text-[#1a1a1a] transition-all" data-path="hype-radar" href="#">
+<span class="material-symbols-outlined text-[24px]">local_fire_department</span>
+<span class="font-label text-[10px] mt-0.5 uppercase">Hype</span>
+</a>
+<a class="flex flex-col items-center justify-center w-14 h-12 rounded-[4px] text-on-surface-variant hover:text-[#1a1a1a] transition-all" data-path="profile-activity" href="#">
+<span class="material-symbols-outlined text-[24px]">person</span>
+<span class="font-label text-[10px] mt-0.5 uppercase">Profile</span>
+</a>
+</div>
+</div>
+</nav>
+</body></html>

@@ -13,7 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -24,7 +23,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nearmeet.R
-import com.nearmeet.ui.components.Wordmark
+import com.nearmeet.ui.theme.BauhausBlack
+import com.nearmeet.ui.theme.BauhausMuted
 import kotlinx.coroutines.delay
 
 @Composable
@@ -36,17 +36,16 @@ fun IntroSplash(onFinished: () -> Unit) {
     val progress = remember { Animatable(0f) }
     val textProgress = remember { Animatable(0f) }
     val view = androidx.compose.ui.platform.LocalView.current
-    val darkTheme = androidx.compose.foundation.isSystemInDarkTheme()
 
-    // White status/navigation bar icons while on the indigo splash; restore the theme's afterwards.
+    // Keep dark system bar icons on the warm Bauhaus light paper splash and app.
     DisposableEffect(Unit) {
         val window = (view.context as? android.app.Activity)?.window
         val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
-        controller?.isAppearanceLightStatusBars = false
-        controller?.isAppearanceLightNavigationBars = false
+        controller?.isAppearanceLightStatusBars = true
+        controller?.isAppearanceLightNavigationBars = true
         onDispose {
-            controller?.isAppearanceLightStatusBars = !darkTheme
-            controller?.isAppearanceLightNavigationBars = !darkTheme
+            controller?.isAppearanceLightStatusBars = true
+            controller?.isAppearanceLightNavigationBars = true
         }
     }
 
@@ -67,7 +66,7 @@ fun IntroSplash(onFinished: () -> Unit) {
 
     val p = progress.value
     val t = textProgress.value
-    val markShift = with(density) { 64.dp.toPx() }
+    val markShift = with(density) { 56.dp.toPx() }
 
     Box(
         modifier = Modifier
@@ -75,7 +74,6 @@ fun IntroSplash(onFinished: () -> Unit) {
             .background(start),
         contentAlignment = Alignment.Center
     ) {
-        // Gradient fades in over the solid splash colour.
         Box(
             Modifier
                 .fillMaxSize()
@@ -83,14 +81,13 @@ fun IntroSplash(onFinished: () -> Unit) {
                 .background(Brush.linearGradient(listOf(start, end)))
         )
 
-        // Same drawable and size as the system splash icon (288dp for icons without a background).
         Image(
             painter = painterResource(R.drawable.nearmeet_logo),
             contentDescription = "NearMeet Logo",
             modifier = Modifier
-                .size(240.dp)
+                .size(210.dp)
                 .graphicsLayer {
-                    val scale = 1f - 0.38f * p
+                    val scale = 1f - 0.16f * p
                     scaleX = scale
                     scaleY = scale
                     translationY = -markShift * p
@@ -100,23 +97,26 @@ fun IntroSplash(onFinished: () -> Unit) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .padding(top = 110.dp)
+                .padding(top = 160.dp)
                 .graphicsLayer {
                     alpha = t
                     translationY = (1f - t) * with(density) { 16.dp.toPx() }
                 }
         ) {
-            Wordmark(
-                style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp),
-                nearColor = Color.White,
-                meetColor = Color(0xFFDDD6FE)
-            )
-            Spacer(Modifier.height(10.dp))
             Text(
-                "Meet people. Join events. Nearby.",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.85f),
+                text = "NearMeet",
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp),
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-1).sp,
+                color = BauhausBlack
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "MEET PEOPLE. JOIN EVENTS. NEARBY.",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
+                color = BauhausMuted,
                 textAlign = TextAlign.Center
             )
         }

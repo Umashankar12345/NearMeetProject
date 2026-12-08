@@ -1,5 +1,6 @@
 package com.nearmeet.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -25,8 +26,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nearmeet.ui.components.BrandMark
 import com.nearmeet.ui.components.GoogleSignInSection
+import com.nearmeet.ui.components.bauhausShadow
 import com.nearmeet.ui.theme.*
 import com.nearmeet.util.ValidationUtils
 
@@ -44,6 +47,7 @@ fun LoginScreen(
     var submitted by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    val outline = MaterialTheme.colorScheme.outline
 
     val emailError = when {
         !submitted -> null
@@ -73,14 +77,26 @@ fun LoginScreen(
     ) {
         BrandMark(size = 80.dp, elevated = true)
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         Text(
-            text = "NearMeet",
-            style = MaterialTheme.typography.headlineLarge,
-            color = ElectricIndigoDark,
-            fontWeight = FontWeight.ExtraBold
+            text = "NEARMEET",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 2.4.sp
         )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Text(
+            text = "WELCOME BACK",
+            style = MaterialTheme.typography.displayLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Black
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
 
         Text(
             text = "Discover what's happening around you",
@@ -88,29 +104,35 @@ fun LoginScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(28.dp))
 
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
-            label = { Text("Email Address") },
-            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = OutlineLight) },
+            label = { Text("EMAIL ADDRESS", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) },
+            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
             isError = emailError != null,
             supportingText = emailError?.let { { Text(it) } },
             singleLine = true,
             enabled = !isLoading,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(2.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                focusedBorderColor = outline,
+                unfocusedBorderColor = outline
+            ),
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("Password") },
-            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = OutlineLight) },
+            label = { Text("PASSWORD", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) },
+            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
             trailingIcon = {
                 IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
                     Icon(
@@ -126,7 +148,13 @@ fun LoginScreen(
             visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(2.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                focusedBorderColor = outline,
+                unfocusedBorderColor = outline
+            ),
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -135,29 +163,38 @@ fun LoginScreen(
             enabled = !isLoading,
             modifier = Modifier.align(Alignment.End)
         ) {
-            Text("Forgot password?", color = ElectricIndigoDark)
+            Text(
+                "FORGOT PASSWORD?",
+                style = MaterialTheme.typography.labelMedium,
+                color = BauhausBlue,
+                fontWeight = FontWeight.Bold
+            )
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Button(
-            onClick = { submit() },
-            enabled = !isLoading,
-            colors = ButtonDefaults.buttonColors(containerColor = ElectricIndigo),
-            shape = RoundedCornerShape(9999.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
-            } else {
-                Text(
-                    text = "Continue →",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
+        Box(modifier = Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp)) {
+            Button(
+                onClick = { submit() },
+                enabled = !isLoading,
+                colors = ButtonDefaults.buttonColors(containerColor = BauhausRed, contentColor = Color.White),
+                border = BorderStroke(2.dp, outline),
+                shape = RoundedCornerShape(2.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .bauhausShadow(4.dp, outline, 2.dp)
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                } else {
+                    Text(
+                        text = "CONTINUE ->",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.Black
+                    )
+                }
             }
         }
 
@@ -169,10 +206,10 @@ fun LoginScreen(
 
         TextButton(onClick = onNavigateToSignup, enabled = !isLoading) {
             Text(
-                text = "New to NearMeet? Sign up",
-                style = MaterialTheme.typography.bodyMedium,
-                color = ElectricIndigoDark,
-                fontWeight = FontWeight.SemiBold
+                text = "NEW TO NEARMEET? SIGN UP",
+                style = MaterialTheme.typography.labelMedium,
+                color = BauhausBlue,
+                fontWeight = FontWeight.Bold
             )
         }
     }
@@ -193,9 +230,12 @@ fun LoginScreen(
 private fun PasswordResetDialog(initialEmail: String, onDismiss: () -> Unit, onSend: (String) -> Unit) {
     var email by remember { mutableStateOf(initialEmail) }
     val valid = ValidationUtils.isValidEmail(email)
+    val outline = MaterialTheme.colorScheme.outline
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Reset password") },
+        shape = RoundedCornerShape(4.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        title = { Text("RESET PASSWORD", fontWeight = FontWeight.Black) },
         text = {
             Column {
                 Text("We'll email you a link to choose a new password.")
@@ -203,14 +243,27 @@ private fun PasswordResetDialog(initialEmail: String, onDismiss: () -> Unit, onS
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
-                    label = { Text("Email Address") },
+                    label = { Text("EMAIL ADDRESS", style = MaterialTheme.typography.labelSmall) },
                     singleLine = true,
+                    shape = RoundedCornerShape(2.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = outline,
+                        unfocusedBorderColor = outline
+                    ),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onSend(email) }, enabled = valid) { Text("Send link") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = {
+            TextButton(onClick = { onSend(email) }, enabled = valid) {
+                Text("SEND LINK", fontWeight = FontWeight.Bold, color = BauhausBlue)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("CANCEL", fontWeight = FontWeight.Bold)
+            }
+        }
     )
 }

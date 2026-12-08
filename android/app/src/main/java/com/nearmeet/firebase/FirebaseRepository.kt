@@ -103,7 +103,10 @@ object FirebaseRepository {
         auth.sendPasswordResetEmail(email.trim()).await()
     }
 
-    fun signOut() = auth.signOut()
+    fun signOut() {
+        blockedCache = null
+        auth.signOut()
+    }
 
     /** Renames the user everywhere new content shows it, plus on their upcoming hosted meetups. */
     suspend fun updateDisplayName(name: String) {
@@ -139,6 +142,11 @@ object FirebaseRepository {
             if (mine.isNotEmpty()) db.runBatch { b -> mine.forEach { b.delete(it.reference) } }.await()
         }
         runCatching { clearNotifications() }
+        runCatching {
+            val blocked = blockedRef(uid).limit(400).get().await().documents
+            if (blocked.isNotEmpty()) db.runBatch { b -> blocked.forEach { b.delete(it.reference) } }.await()
+        }
+        blockedCache = null
         db.collection("users").document(uid).delete().await()
         user.delete().await()
     }
@@ -178,47 +186,94 @@ object FirebaseRepository {
 
         val now = System.currentTimeMillis()
         val radiusM = radiusKm * 1000
+        val blocked = blockedIds()
         return snapshot.documents
-            .mapNotNull { doc -> runCatching { doc.toEvent() }.getOrNull() }
+            .mapNotNull { doc -> runCatching { doc.toEventWithSpot() }.getOrNull() }
+            .filter { it.created_by?._id !in blocked } // hosts you've blocked
             .map { it.copy(distance_m = DistanceUtils.meters(lat, lng, it.latitude, it.longitude)) }
             .filter { (it.distance_m ?: Double.MAX_VALUE) <= radiusM && !it.hasEnded(now) }
             .sortedWith(compareByDescending<Event> { it.hype_index }.thenBy { it.distance_m })
     }
 
-    /** Fields a host can set when creating or editing a meetup. */
-    private fun contentFields(request: EventCreateRequest): Map<String, Any> = mapOf(
-        "title" to request.title.trim(),
-        "description" to request.description.trim(),
+    /**
+     * Fields a host can set when creating or editing a meetup.
+     *
+     * "Ask to join" meetups publish only an approximate spot (rounded to ~1 km) and no venue or
+     * address; the exact spot goes to events/{id}/private/spot, which only the host and approved
+     * guests can read (firestore.rules). The nearby search and map still work on the rough point.
+     */
+    private fun contentFields(request: EventCreateRequest): Map<String, Any> {
+        val lat = if (request.requiresApproval) roughen(request.latitude) else request.latitude
+        val lng = if (request.requiresApproval) roughen(request.longitude) else request.longitude
+        return mapOf(
+            "title" to request.title.trim(),
+            "description" to request.description.trim(),
+            "latitude" to lat,
+            "longitude" to lng,
+            "geoPoint" to GeoPoint(lat, lng),
+            "date_time" to DateUtils.toIsoUtc(request.startMillis),
+            "starts_at" to Timestamp(Date(request.startMillis)),
+            "venue_name" to (if (request.requiresApproval) "" else request.venue_name ?: ""),
+            "address" to (if (request.requiresApproval) "" else request.address ?: ""),
+            "tags" to request.tags,
+            "capacity" to (request.capacity ?: 0), // 0 = no limit
+            "requires_approval" to request.requiresApproval,
+        )
+    }
+
+    /** Rounds a coordinate to 2 decimals (~1.1 km): stable, so it never hints at the real spot by moving. */
+    private fun roughen(value: Double): Double = Math.round(value * 100) / 100.0
+
+    private fun spotRef(eventId: String) =
+        db.collection("events").document(eventId).collection("private").document("spot")
+
+    private fun spotFields(request: EventCreateRequest): Map<String, Any> = mapOf(
         "latitude" to request.latitude,
         "longitude" to request.longitude,
-        "geoPoint" to GeoPoint(request.latitude, request.longitude),
-        "date_time" to DateUtils.toIsoUtc(request.startMillis),
-        "starts_at" to Timestamp(Date(request.startMillis)),
-        "venue_name" to (request.venue_name ?: ""),
-        "address" to (request.address ?: ""),
-        "tags" to request.tags,
-        "capacity" to (request.capacity ?: 0), // 0 = no limit
+        "venue_name" to (request.venue_name ?: "").take(80),
+        "address" to (request.address ?: "").take(200),
     )
+
+    /**
+     * Builds the event; for an "Ask to join" meetup the host and approved guests also get the exact
+     * spot (everyone else keeps the rough one, with [Event.exactLocation] = false).
+     */
+    private suspend fun DocumentSnapshot.toEventWithSpot(): Event {
+        val event = toEvent()
+        if (!event.requiresApproval) return event
+        val me = auth.currentUser?.uid ?: return event
+        if (me != event.created_by?._id && me !in attendeesOf(this)) return event
+        val spot = runCatching { spotRef(event._id).get().await() }.getOrNull()
+        if (spot == null || !spot.exists()) return event
+        val lat = spot.getDouble("latitude") ?: return event
+        val lng = spot.getDouble("longitude") ?: return event
+        return event.copy(
+            location = LocationData("Point", listOf(lng, lat)),
+            venue_name = spot.getString("venue_name")?.takeIf { it.isNotBlank() },
+            address = spot.getString("address")?.takeIf { it.isNotBlank() },
+            exactLocation = true,
+        )
+    }
 
     suspend fun getEvent(eventId: String, from: LatLng? = null): Event {
         requireUser()
         val doc = db.collection("events").document(eventId).get().await()
         if (!doc.exists()) throw FirebaseFirestoreException("Event not found", FirebaseFirestoreException.Code.NOT_FOUND)
-        return doc.toEvent().withDistanceFrom(from)
+        return doc.toEventWithSpot().withDistanceFrom(from)
     }
 
     /** Meetups the current user hosts: upcoming first (soonest first), then past (latest first). */
     suspend fun getHostedEvents(from: LatLng?): List<Event> {
         val uid = requireUser().uid
         val snap = db.collection("events").whereEqualTo("created_by_id", uid).limit(200).get().await()
-        return sortForProfile(snap.documents.mapNotNull { runCatching { it.toEvent().withDistanceFrom(from) }.getOrNull() })
+        return sortForProfile(snap.documents.mapNotNull { runCatching { it.toEventWithSpot().withDistanceFrom(from) }.getOrNull() })
     }
 
-    /** Meetups the current user has RSVP'd to, sorted like [getHostedEvents]. */
+    /** Meetups the current user has RSVP'd to (or been approved for), sorted like [getHostedEvents]. */
     suspend fun getGoingEvents(from: LatLng?): List<Event> {
         val uid = requireUser().uid
         val snap = db.collection("events").whereArrayContains("attendees", uid).limit(200).get().await()
-        return sortForProfile(snap.documents.mapNotNull { runCatching { it.toEvent().withDistanceFrom(from) }.getOrNull() })
+        return sortForProfile(snap.documents.mapNotNull { runCatching { it.toEventWithSpot().withDistanceFrom(from) }.getOrNull() })
     }
 
     private fun sortForProfile(events: List<Event>): List<Event> {
@@ -263,7 +318,10 @@ object FirebaseRepository {
             "createdAt" to FieldValue.serverTimestamp()
         )
         data.putAll(contentFields(request))
-        val confirmed = doc.set(data).confirmOrQueue()
+        val confirmed = db.runBatch { b ->
+            b.set(doc, data)
+            if (request.requiresApproval) b.set(spotRef(doc.id), spotFields(request))
+        }.confirmOrQueue()
         // Offline: queue the photo too, without waiting again for a server that isn't there.
         val photoSaved = imageBytes == null || runCatching { setEventImage(doc.id, imageBytes, waitForServer = confirmed) }.isSuccess
         return CreateResult(doc.id, photoSaved, queued = !confirmed)
@@ -281,13 +339,19 @@ object FirebaseRepository {
         request.capacity?.let { cap ->
             if (cap < going) throw UserMessageException("$going people are already going, so the limit can't be lower than $going.")
         }
-        val confirmed = ref.update(contentFields(request)).confirmOrQueue()
+        // Compare against the exact old spot (the private one, if the meetup was "Ask to join").
+        val oldSpot = before.toEventWithSpot()
+        val confirmed = db.runBatch { b ->
+            b.update(ref, contentFields(request))
+            if (request.requiresApproval) b.set(spotRef(eventId), spotFields(request))
+            else if (before.getBoolean("requires_approval") == true) b.delete(spotRef(eventId)) // now public
+        }.confirmOrQueue()
 
         // Tell people who are going when the time or place changed (not for wording tweaks).
         val oldStart = before.getString("date_time")?.let { DateUtils.parseIso(it)?.time }
         val timeChanged = oldStart != null && kotlin.math.abs(oldStart - request.startMillis) >= 60_000
-        val oldLat = before.getDouble("latitude") ?: request.latitude
-        val oldLng = before.getDouble("longitude") ?: request.longitude
+        val oldLat = oldSpot.latitude
+        val oldLng = oldSpot.longitude
         val placeChanged = DistanceUtils.meters(oldLat, oldLng, request.latitude, request.longitude) > 50
         if (timeChanged || placeChanged) {
             val change = when {
@@ -302,6 +366,10 @@ object FirebaseRepository {
 
     private fun attendeesOf(doc: DocumentSnapshot): List<String> =
         (doc.get("attendees") as? List<*>)?.filterIsInstance<String>().orEmpty()
+
+    /** People the host removed: they can't RSVP or ask to join this meetup again. */
+    private fun bannedOf(doc: DocumentSnapshot): List<String> =
+        (doc.get("banned") as? List<*>)?.filterIsInstance<String>().orEmpty()
 
     /**
      * Deletes the meetup with its comments, guest list and photo. Host only. People going are told
@@ -322,7 +390,7 @@ object FirebaseRepository {
         // (Writes from one device reach the server in order, so this also holds when queued offline.)
         // Pending deletes show up in the local cache too, so these loops also end when offline.
         val writes = mutableListOf<Task<*>>()
-        for (sub in listOf("comments", "attendees")) {
+        for (sub in listOf("comments", "attendees", "requests", "private")) {
             var rounds = 0
             while (rounds++ < 50) {
                 val docs = eventRef.collection(sub).limit(400).get().await().documents
@@ -380,7 +448,7 @@ object FirebaseRepository {
         val myName = currentUserName.take(60)
         var hostId = ""
         var title = ""
-        val result = db.runTransaction { tx ->
+        val result = deniedAs("You can't join this meetup.") { db.runTransaction { tx ->
             val snap = tx.get(ref)
             hostId = snap.getString("created_by_id") ?: ""
             title = snap.getString("title") ?: ""
@@ -389,6 +457,10 @@ object FirebaseRepository {
             val going = uid !in attendees
             // The host runs the meetup; they can't join their own guest list (only leave it, for old data).
             if (going && uid == hostId) throw UserMessageException("Hosts can't RSVP to their own meetup.")
+            if (going && uid in bannedOf(snap)) throw UserMessageException("The host has removed you from this meetup.")
+            if (going && snap.getBoolean("requires_approval") == true) {
+                throw UserMessageException("This meetup needs the host's approval. Send a request to join instead.")
+            }
             // Checked inside the transaction, so two people can't both take the last spot.
             val capacity = (snap.getLong("capacity") ?: 0L).toInt()
             if (going && capacity > 0 && attendees.size >= capacity) throw UserMessageException("Sorry, this meetup is full.")
@@ -398,7 +470,7 @@ object FirebaseRepository {
             if (going) tx.set(guestRef, mapOf("name" to myName, "joinedAt" to FieldValue.serverTimestamp()))
             else tx.delete(guestRef)
             RsvpResult(going, updated.size)
-        }.await()
+        }.await() }
         if (result.isGoing) notify(hostId, "rsvp", eventId, title)
         return result
     }
@@ -408,6 +480,141 @@ object FirebaseRepository {
         val doc = db.collection("events").document(eventId).get().await()
         val attendees = (doc.get("attendees") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
         return uid in attendees
+    }
+
+    // ─── Ask to join (events/{id}/requests/{uid}) and removing guests ─────
+    //
+    // Flow: requested → approved (added to attendees + guest list, sees the exact spot)
+    //                 → declined (request deleted)          or the requester withdraws it.
+    // Any guest (on any meetup) can be removed by the host; removed people can't come back.
+
+    private fun requestRef(eventId: String, uid: String) =
+        db.collection("events").document(eventId).collection("requests").document(uid)
+
+    /** Whether the current user has a pending request for this meetup. */
+    suspend fun hasPendingRequest(eventId: String): Boolean {
+        val uid = requireUser().uid
+        return requestRef(eventId, uid).get().await().exists()
+    }
+
+    /** Asks the host to join an "Ask to join" meetup. */
+    suspend fun requestToJoin(eventId: String) {
+        val uid = requireUser().uid
+        val snap = db.collection("events").document(eventId).get().await()
+        if (!snap.exists()) throw FirebaseFirestoreException("Event not found", FirebaseFirestoreException.Code.NOT_FOUND)
+        val event = snap.toEvent()
+        when {
+            uid == event.created_by?._id -> throw UserMessageException("This is your own meetup.")
+            uid in bannedOf(snap) -> throw UserMessageException("The host has removed you from this meetup.")
+            uid in attendeesOf(snap) -> throw UserMessageException("You're already going.")
+            event.isFull -> throw UserMessageException("Sorry, this meetup is full.")
+        }
+        deniedAs("You can't ask to join this meetup.") {
+            requestRef(eventId, uid).set(
+                mapOf("name" to currentUserName.take(60), "requestedAt" to FieldValue.serverTimestamp())
+            ).await()
+        }
+        notify(event.created_by?._id ?: "", "request", eventId, event.title)
+    }
+
+    /** Withdraws the current user's pending request. */
+    suspend fun cancelRequest(eventId: String) {
+        val uid = requireUser().uid
+        requestRef(eventId, uid).delete().await()
+    }
+
+    /** Pending requests, oldest first. Host only (the rules refuse anyone else). */
+    suspend fun getJoinRequests(eventId: String): List<JoinRequest> {
+        requireUser()
+        val blocked = blockedIds()
+        val snap = db.collection("events").document(eventId).collection("requests")
+            .orderBy("requestedAt", Query.Direction.ASCENDING).limit(200).get().await()
+        return snap.documents.filter { it.id !in blocked }.map {
+            JoinRequest(
+                userId = it.id,
+                name = it.getString("name")?.takeIf { n -> n.isNotBlank() } ?: "NearMeet member",
+                requestedAtMillis = it.getTimestamp("requestedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    ?.toDate()?.time ?: System.currentTimeMillis(),
+            )
+        }
+    }
+
+    /**
+     * Host approves a request: in one transaction the person joins the attendee list and guest list
+     * (respecting the guest limit) and the request is removed. They're then told they're in.
+     * Returns the new number of people going.
+     */
+    suspend fun approveRequest(eventId: String, userId: String): Int {
+        requireUser()
+        val ref = db.collection("events").document(eventId)
+        val reqRef = requestRef(eventId, userId)
+        var title = ""
+        val count = db.runTransaction { tx ->
+            val snap = tx.get(ref)
+            val req = tx.get(reqRef)
+            title = snap.getString("title") ?: ""
+            if (!req.exists()) throw UserMessageException("This request was withdrawn.")
+            val attendees = attendeesOf(snap)
+            if (userId in attendees) {
+                tx.delete(reqRef)
+                return@runTransaction attendees.size
+            }
+            val capacity = (snap.getLong("capacity") ?: 0L).toInt()
+            if (capacity > 0 && attendees.size >= capacity) {
+                throw UserMessageException("The meetup is full. Raise the guest limit to approve more people.")
+            }
+            val updated = attendees + userId // appended last: the rules check the newest entry
+            val hype = (snap.getLong("hype_index") ?: 0L).toInt()
+            tx.update(ref, mapOf(
+                "attendees" to updated,
+                "attendees_count" to updated.size,
+                "hype_index" to (hype + HYPE_PER_RSVP).coerceIn(0, MAX_HYPE),
+            ))
+            tx.set(ref.collection("attendees").document(userId), mapOf(
+                "name" to (req.getString("name") ?: "NearMeet member").take(60),
+                "joinedAt" to FieldValue.serverTimestamp(),
+            ))
+            tx.delete(reqRef)
+            updated.size
+        }.await()
+        notify(userId, "approved", eventId, title)
+        return count
+    }
+
+    /** Host declines a request. The person is told (while the request still exists, as the rules require). */
+    suspend fun declineRequest(eventId: String, userId: String) {
+        requireUser()
+        val title = runCatching { db.collection("events").document(eventId).get().await().getString("title") }.getOrNull() ?: ""
+        notify(userId, "declined", eventId, title)
+        requestRef(eventId, userId).delete().await()
+    }
+
+    /**
+     * Host removes a guest: off the attendee list and guest list, and onto the meetup's `banned`
+     * list so they can't RSVP or ask again. Works on any meetup. Returns the new number going.
+     */
+    suspend fun removeGuest(eventId: String, userId: String): Int {
+        requireUser()
+        val ref = db.collection("events").document(eventId)
+        var title = ""
+        val count = db.runTransaction { tx ->
+            val snap = tx.get(ref)
+            title = snap.getString("title") ?: ""
+            val attendees = attendeesOf(snap)
+            if (userId !in attendees) throw UserMessageException("They're no longer on the guest list.")
+            val updated = attendees - userId
+            val hype = (snap.getLong("hype_index") ?: 0L).toInt()
+            tx.update(ref, mapOf(
+                "attendees" to updated,
+                "attendees_count" to updated.size,
+                "hype_index" to (hype - HYPE_PER_RSVP).coerceIn(0, MAX_HYPE),
+                "banned" to (bannedOf(snap) + userId).distinct(),
+            ))
+            tx.delete(ref.collection("attendees").document(userId))
+            updated.size
+        }.await()
+        notify(userId, "removed", eventId, title)
+        return count
     }
 
     // ─── Comments ──────────────────────────────────────────────────────────
@@ -432,7 +639,8 @@ object FirebaseRepository {
     /**
      * Live comments, newest first: new, edited and deleted comments appear without reopening the
      * meetup. Your own comment shows instantly (even offline) with [Comment.pending] = true until
-     * the server has it. Remove the returned registration when the screen closes.
+     * the server has it. Comments by people you've blocked are left out. Remove the returned
+     * registration when the screen closes.
      */
     fun listenToComments(
         eventId: String,
@@ -442,7 +650,11 @@ object FirebaseRepository {
         if (auth.currentUser == null) return null
         return comments(eventId).orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
             .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, e ->
-                if (e != null) onError(e) else snap?.let { s -> onChange(s.documents.mapNotNull { it.toComment() }) }
+                if (e != null) onError(e)
+                else snap?.let { s ->
+                    val blocked = cachedBlocked()
+                    onChange(s.documents.mapNotNull { it.toComment() }.filter { it.user?._id !in blocked })
+                }
             }
     }
 
@@ -455,14 +667,16 @@ object FirebaseRepository {
         val clean = text.trim().take(MAX_COMMENT_LENGTH)
         require(clean.isNotEmpty()) { "Comment is empty" }
         val eventRef = db.collection("events").document(eventId)
-        val confirmed = comments(eventId).document().set(
-            mapOf(
-                "text" to clean,
-                "userId" to user.uid,
-                "userName" to currentUserName,
-                "createdAt" to Timestamp.now()
-            )
-        ).confirmOrQueue()
+        val confirmed = deniedAs("You can't comment on this meetup.") {
+            comments(eventId).document().set(
+                mapOf(
+                    "text" to clean,
+                    "userId" to user.uid,
+                    "userName" to currentUserName,
+                    "createdAt" to Timestamp.now()
+                )
+            ).confirmOrQueue()
+        }
         if (!confirmed) return // offline: skip the hype bump and notice (transactions need a connection)
 
         // Engagement bump, capped. Not critical: the comment is already saved if this fails.
@@ -516,6 +730,97 @@ object FirebaseRepository {
         return named + List(missing) { UserData(_id = "legacy-$it", name = "NearMeet member", email = "") }
     }
 
+    // ─── Safety: blocking and reports ──────────────────────────────────────
+    //
+    // Blocking is stored in your private profile (users/{me}/blocked/{theirId}). Here it hides their
+    // meetups, comments, join requests and notices from you. The rules also stop them RSVPing to,
+    // asking to join, commenting on or sending notices about your meetups (firestore.rules: blockedBy).
+    // Reports go to the write-only `reports` collection, reviewed in the Firebase console.
+
+    /** Blocked ids for the signed-in user (uid → ids), loaded once per session. */
+    @Volatile private var blockedCache: Pair<String, Set<String>>? = null
+
+    private fun blockedRef(owner: String) = db.collection("users").document(owner).collection("blocked")
+
+    /** What's known right now, for live listeners that can't suspend. Filled by [blockedIds]. */
+    private fun cachedBlocked(): Set<String> {
+        val uid = auth.currentUser?.uid ?: return emptySet()
+        return blockedCache?.takeIf { it.first == uid }?.second.orEmpty()
+    }
+
+    /** People the current user has blocked. Never fails: worst case nobody is hidden. */
+    suspend fun blockedIds(): Set<String> {
+        val uid = auth.currentUser?.uid ?: return emptySet()
+        blockedCache?.takeIf { it.first == uid }?.let { return it.second }
+        val ids = runCatching { blockedRef(uid).get().await().documents.map { it.id }.toSet() }
+            .getOrElse { return emptySet() }
+        blockedCache = uid to ids
+        return ids
+    }
+
+    /** For Profile → Blocked people, most recent first. */
+    suspend fun getBlockedUsers(): List<BlockedUser> {
+        val uid = requireUser().uid
+        val docs = blockedRef(uid).orderBy("blockedAt", Query.Direction.DESCENDING).limit(500).get().await().documents
+        blockedCache = uid to docs.map { it.id }.toSet()
+        return docs.map { BlockedUser(it.id, it.getString("name")?.takeIf { n -> n.isNotBlank() } ?: "NearMeet member") }
+    }
+
+    suspend fun blockUser(userId: String, name: String) {
+        val uid = requireUser().uid
+        if (userId.isBlank() || userId.startsWith("legacy-")) throw UserMessageException("This person can't be blocked.")
+        if (userId == uid) throw UserMessageException("You can't block yourself.")
+        val current = blockedIds()
+        blockedRef(uid).document(userId)
+            .set(mapOf("name" to name.take(60), "blockedAt" to FieldValue.serverTimestamp()))
+            .confirmOrQueue()
+        blockedCache = uid to (current + userId)
+    }
+
+    suspend fun unblockUser(userId: String) {
+        val uid = requireUser().uid
+        val current = blockedIds()
+        blockedRef(uid).document(userId).delete().confirmOrQueue()
+        blockedCache = uid to (current - userId)
+    }
+
+    /**
+     * Reports a meetup ([kind] "event"), a comment ("comment") or a person ("user"). [content] is a
+     * copy of what's reported, so it can still be reviewed if it's edited or deleted later.
+     */
+    suspend fun report(
+        kind: String,
+        eventId: String,
+        targetUserId: String,
+        targetName: String,
+        content: String,
+        reason: ReportReason,
+        details: String,
+        commentId: String? = null,
+    ) {
+        val uid = requireUser().uid
+        val data = hashMapOf<String, Any>(
+            "kind" to kind,
+            "eventId" to eventId,
+            "targetUserId" to targetUserId,
+            "targetName" to targetName.take(60),
+            "content" to content.take(2000),
+            "reason" to reason.code,
+            "details" to details.trim().take(500),
+            "reporterId" to uid,
+            "createdAt" to FieldValue.serverTimestamp(),
+        )
+        commentId?.let { data["commentId"] = it }
+        db.collection("reports").document().set(data).confirmOrQueue()
+    }
+
+    /** Turns a rules refusal (e.g. the host blocked you) into a plain message. */
+    private inline fun <T> deniedAs(message: String, block: () -> T): T = try {
+        block()
+    } catch (e: FirebaseFirestoreException) {
+        if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) throw UserMessageException(message) else throw e
+    }
+
     // ─── Notification inbox (users/{uid}/notifications) ────────────────────
     //
     // No server: whoever causes something writes a notice into the recipient's inbox (the rules only
@@ -555,21 +860,28 @@ object FirebaseRepository {
             createdAtMillis = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time
                 ?: System.currentTimeMillis(),
             read = getBoolean("read") ?: false,
+            actorId = getString("actorId") ?: "",
         )
     }.getOrNull()
 
-    /** Newest first. */
+    /** Newest first, without notices from people you've blocked. */
     suspend fun getNotifications(limit: Long = 50): List<AppNotification> {
         val uid = requireUser().uid
+        val blocked = blockedIds()
         return inbox(uid).orderBy("createdAt", Query.Direction.DESCENDING).limit(limit).get().await()
-            .documents.mapNotNull { it.toNotification() }
+            .documents.mapNotNull { it.toNotification() }.filter { it.actorId !in blocked }
     }
 
     /** Live inbox updates while the app is open. Remove the returned registration when done. */
     fun listenToNotifications(onChange: (List<AppNotification>) -> Unit): ListenerRegistration? {
         val uid = auth.currentUser?.uid ?: return null
         return inbox(uid).orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
-            .addSnapshotListener { snap, _ -> snap?.let { s -> onChange(s.documents.mapNotNull { it.toNotification() }) } }
+            .addSnapshotListener { snap, _ ->
+                snap?.let { s ->
+                    val blocked = cachedBlocked()
+                    onChange(s.documents.mapNotNull { it.toNotification() }.filter { it.actorId !in blocked })
+                }
+            }
     }
 
     suspend fun markNotificationsRead(ids: List<String>) {
@@ -615,6 +927,9 @@ object FirebaseRepository {
             attendees_count = getLong("attendees_count")?.toInt() ?: 0,
             hype_index = getLong("hype_index")?.toInt() ?: 0,
             capacity = getLong("capacity")?.toInt()?.takeIf { it > 0 },
+            requiresApproval = getBoolean("requires_approval") ?: false,
+            exactLocation = getBoolean("requires_approval") != true,
+            removedMe = auth.currentUser?.uid?.let { it in bannedOf(this) } ?: false,
         )
     }
 

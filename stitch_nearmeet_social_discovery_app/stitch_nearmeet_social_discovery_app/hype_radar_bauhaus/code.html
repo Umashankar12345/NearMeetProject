@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><title>NearMeet</title><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#f5f0e8;}body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script><script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+          "background": "#f5f0e8",
+          "secondary-fixed": "#ffdad6",
+          "on-primary-fixed": "#1a1a1a",
+          "surface": "#f5f0e8",
+          "on-secondary-fixed-variant": "#1a1a1a",
+          "on-error": "#ffffff",
+          "error": "#cc0000",
+          "inverse-surface": "#1a1a1a",
+          "surface-container-low": "#f2ede5",
+          "surface-container": "#eee9e0",
+          "secondary-fixed-dim": "#ffb3ab",
+          "surface-dim": "#d6d1c9",
+          "tertiary-fixed-dim": "#a8c6ff",
+          "surface-container-highest": "#e2ddd4",
+          "outline-variant": "#d0cbc3",
+          "surface-tint": "#1a1a1a",
+          "on-error-container": "#93000a",
+          "on-primary-fixed-variant": "#1a1a1a",
+          "on-background": "#1a1a1a",
+          "surface-variant": "#e8e3da",
+          "on-tertiary": "#ffffff",
+          "on-surface-variant": "#4a4a4a",
+          "on-primary": "#ffffff",
+          "outline": "#1a1a1a",
+          "surface-container-high": "#e8e3da",
+          "inverse-on-surface": "#f5f0e8",
+          "surface-bright": "#faf7f2",
+          "primary": "#1a1a1a",
+          "on-secondary-container": "#1a1a1a",
+          "secondary-container": "#ffdad6",
+          "on-primary-container": "#1a1a1a",
+          "primary-fixed": "#ffcc00",
+          "secondary": "#e63b2e",
+          "error-container": "#ffdad6",
+          "on-tertiary-fixed": "#1a1a1a",
+          "on-secondary-fixed": "#1a1a1a",
+          "on-surface": "#1a1a1a",
+          "on-secondary": "#1a1a1a",
+          "on-tertiary-container": "#1a1a1a",
+          "tertiary-fixed": "#d6e3ff",
+          "tertiary": "#0055ff",
+          "surface-container-lowest": "#ffffff",
+          "tertiary-container": "#d6e3ff",
+          "primary-fixed-dim": "#e6b800",
+          "inverse-primary": "#f5f0e8",
+          "primary-container": "#ffcc00",
+          "on-tertiary-fixed-variant": "#1a1a1a"
+        },
+        "borderRadius": {
+          "DEFAULT": "0.125rem",
+          "lg": "0.25rem",
+          "xl": "0.5rem",
+          "full": "0.75rem"
+        },
+        "spacing": {
+          "margin": "1rem",
+          "space-md": "1rem",
+          "space-lg": "1.5rem",
+          "gutter": "1rem",
+          "margin-tablet": "1.5rem",
+          "space-xs": "0.25rem",
+          "space-sm": "0.5rem",
+          "margin-desktop": "2rem",
+          "space-xl": "2rem"
+        },
+        "fontFamily": {
+          "headline": ["Space Grotesk", "sans-serif"],
+          "display": ["Space Grotesk", "sans-serif"],
+          "body": ["Inter", "sans-serif"],
+          "label": ["Space Grotesk", "sans-serif"]
+        }
+      }
+    }
+  }
+</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head><body class="bg-surface text-on-surface font-body text-sm flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface border-b-2 border-[#1a1a1a]"><div class="h-16 px-space-md flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm shrink-0"><img alt="NearMeet Bauhaus Logo" class="h-9 w-9 rounded-[4px] border-2 border-[#1a1a1a] object-cover bg-surface-container-lowest" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAG01JVWis0DGG-q9WdjimSyTTFZk8FvgNCGZQ8xnicNOKArgPbFImOOfRZ5y_h57FV0xBkdviYEfNh64DU3dByKj_vkJytCXQiBtA-TsmKAsSIovVoPSEVItTnlS4tN5JtPl5bJPRZn3SPou3M25z2IBeOaFfcjVc9RzRSMS_fWSEBzW_ZXeFGZr_wh_mAUE5smSM5w4hNt0MxGgdSArjx0xlE8AQHH_asRIhvlA"/><span class="font-headline font-bold text-lg text-[#1a1a1a] tracking-tight uppercase">NearMeet</span></div><button class="flex items-center gap-space-xs py-1.5 px-2.5 bg-surface-container-lowest hover:bg-primary-container border-2 border-[#1a1a1a] rounded-[4px] text-[#1a1a1a] transition-colors"><span class="material-symbols-outlined text-secondary text-[18px]">location_on</span><span class="font-label font-bold text-xs truncate max-w-[105px]">Lower East Side, NYC</span><span class="material-symbols-outlined text-[#1a1a1a] text-[16px]">expand_more</span></button><div class="flex items-center gap-space-xs shrink-0"><button class="relative w-10 h-10 flex items-center justify-center rounded-[4px] border-2 border-[#1a1a1a] bg-surface-container-lowest hover:bg-primary-container transition-colors text-[#1a1a1a]"><span class="material-symbols-outlined text-[22px]">notifications</span><span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-[2px] bg-secondary border border-[#1a1a1a]"></span></button><div class="w-10 h-10 flex items-center justify-center"><img alt="Profile" class="w-10 h-10 rounded-[4px] border-2 border-[#1a1a1a] object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB8J0uuUn6nzFOFkARSdRICIBuSXslKcqfUyq_oxOAff0mnndy4rxc44lzWDXW1E8xhYHGCD_I3bWh22Oq_DYvnDBJx5MnvwOqIrUCZvhc5KEV2-CBKWbdgxzyHSPHdlMqUkxfouN7emu7akEBMmO4mlf48Jqa6ZYebPIgp2hQBRSKbz0pYXs99ypwU-PIawP5rPy7QUTgZ-is9rLoftc7wYGGL-44zajnVoznQ4A"/></div></div></div></header><main class="flex flex-col relative w-full pt-20 pb-28 bg-surface min-h-screen"><div class="flex flex-col w-full px-space-md gap-space-md pb-6">
+<!-- HYPE RADAR Header & Live Badge -->
+<div class="flex items-start justify-between gap-space-sm pt-2">
+<div class="flex flex-col">
+<div class="flex items-center gap-2 mb-1">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 bg-secondary text-on-primary font-label font-bold text-[10px] uppercase tracking-wider border-2 border-outline">
+<span class="w-2 h-2 bg-primary-container border border-outline animate-pulse"></span>
+          LIVE MAP ACTIVE
+        </span>
+<span class="font-label text-[11px] font-bold text-on-surface-variant uppercase">LES • NYC</span>
+</div>
+<h1 class="font-headline font-bold text-4xl leading-none tracking-tight text-on-surface uppercase">
+        HYPE RADAR
+      </h1>
+</div>
+<button aria-label="Refresh Radar" class="w-10 h-10 flex items-center justify-center bg-surface-container-lowest border-2 border-outline shadow-[3px_3px_0px_#1a1a1a] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all" id="radar-refresh-btn">
+<span class="material-symbols-outlined text-[22px] text-on-surface">radar</span>
+</button>
+</div>
+<!-- Active Meeters Telemetry Banner -->
+<div class="w-full bg-primary text-on-primary border-2 border-outline p-3 shadow-[4px_4px_0px_#ffcc00]">
+<div class="grid grid-cols-3 divide-x-2 divide-surface-container-highest/30">
+<div class="pr-2 flex flex-col">
+<span class="font-label text-[10px] uppercase tracking-wider text-primary-container font-bold">Active Meeters</span>
+<div class="flex items-baseline gap-1 mt-0.5">
+<span class="font-headline font-bold text-2xl leading-none" id="telemetry-count">1,482</span>
+</div>
+</div>
+<div class="px-3 flex flex-col">
+<span class="font-label text-[10px] uppercase tracking-wider text-surface-dim font-bold">Velocity</span>
+<div class="flex items-center gap-1 mt-0.5">
+<span class="material-symbols-outlined text-primary-container text-[16px]">trending_up</span>
+<span class="font-headline font-bold text-xl leading-none text-primary-container">+24%</span>
+</div>
+</div>
+<div class="pl-3 flex flex-col">
+<span class="font-label text-[10px] uppercase tracking-wider text-surface-dim font-bold">Hotspots</span>
+<div class="flex items-baseline gap-1 mt-0.5">
+<span class="font-headline font-bold text-2xl leading-none">12</span>
+<span class="font-label text-[10px] text-secondary font-bold uppercase">Live</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Filter Tabs -->
+<div class="grid grid-cols-2 gap-space-sm">
+<button class="py-2.5 px-3 bg-primary-container text-on-primary-container border-2 border-outline font-label font-bold text-xs uppercase tracking-wide shadow-[3px_3px_0px_#1a1a1a] transition-all flex items-center justify-center gap-1.5" id="tab-top-hype">
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">local_fire_department</span>
+      Top Hype Right Now
+    </button>
+<button class="py-2.5 px-3 bg-surface-container-lowest text-on-surface border-2 border-outline font-label font-bold text-xs uppercase tracking-wide hover:bg-surface-container transition-all flex items-center justify-center gap-1.5" id="tab-spiking-fast">
+<span class="material-symbols-outlined text-[16px]">bolt</span>
+      Spiking Fast
+    </button>
+</div>
+<!-- SPIKE OF THE HOUR Card -->
+<section class="w-full bg-surface-container-lowest border-2 border-outline shadow-[5px_5px_0px_#1a1a1a] p-4 flex flex-col gap-3">
+<div class="flex items-center justify-between gap-2">
+<span class="px-2 py-1 bg-secondary text-on-primary font-label font-bold text-[10px] uppercase tracking-wider border-2 border-outline">
+        SPIKE OF THE HOUR
+      </span>
+<span class="px-2 py-1 bg-primary-container text-on-primary-container font-label font-bold text-xs uppercase border-2 border-outline">
+        +184% SURGE
+      </span>
+</div>
+<div class="flex items-start justify-between gap-3">
+<div class="min-w-0">
+<h2 class="font-headline font-bold text-2xl leading-tight text-on-surface uppercase truncate">
+          ESSEX MARKET ROOFTOP
+        </h2>
+<p class="font-body text-xs text-on-surface-variant font-medium mt-0.5 flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-secondary">location_on</span>
+          115 Delancey St • 240m away • 142 meeters
+        </p>
+</div>
+</div>
+<!-- Real-time Density Wave Chart (Inline SVG) -->
+<div class="w-full bg-surface-container border-2 border-outline p-2.5">
+<div class="flex items-center justify-between mb-1.5">
+<span class="font-label text-[10px] font-bold uppercase text-on-surface-variant">Real-Time Density Wave</span>
+<span class="font-label text-[10px] font-bold uppercase text-secondary flex items-center gap-1">
+<span class="w-1.5 h-1.5 bg-secondary inline-block"></span>
+          Peak Capacity
+        </span>
+</div>
+<svg aria-label="Real-time density wave chart" class="w-full h-16 overflow-visible" viewbox="0 0 320 72">
+<!-- Grid lines -->
+<line stroke="#d0cbc3" stroke-dasharray="3 3" stroke-width="1" x1="0" x2="320" y1="18" y2="18"></line>
+<line stroke="#d0cbc3" stroke-dasharray="3 3" stroke-width="1" x1="0" x2="320" y1="42" y2="42"></line>
+<!-- Density Area Fill -->
+<polygon fill="#ffcc00" opacity="0.65" points="0,64 28,58 56,60 84,48 112,52 140,38 168,42 196,26 224,30 252,14 280,18 308,6 320,8 320,68 0,68"></polygon>
+<!-- Bold Bauhaus Wave Line -->
+<polyline fill="none" points="0,64 28,58 56,60 84,48 112,52 140,38 168,42 196,26 224,30 252,14 280,18 308,6 320,8" stroke="#1a1a1a" stroke-linejoin="miter" stroke-width="3"></polyline>
+<!-- Peak Marker -->
+<rect fill="#e63b2e" height="8" stroke="#1a1a1a" stroke-width="2" width="8" x="304" y="2"></rect>
+</svg>
+<div class="flex justify-between font-label text-[10px] font-bold text-on-surface-variant mt-1 uppercase">
+<span>-60m</span>
+<span>-40m</span>
+<span>-20m</span>
+<span class="text-on-surface">NOW</span>
+</div>
+</div>
+<div class="flex items-center justify-between gap-2 pt-1">
+<div class="flex -space-x-2">
+<img class="w-7 h-7 border-2 border-outline object-cover bg-primary-container" data-alt="Portrait of a young creative person wearing a yellow beanie in warm daylight, Bauhaus graphic style" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAvmPgatdfUxMU1xL0PhZMXGsoIQPRXQQeS_e5wOC-_BPMjyqJ9ldWzi7hcODR1W2MYeXCBQ9yozBunjLaRWzqVXDvnDjQZh_5bu3OwCA15q15rpL7Ismt_CYDjW7SJpfOwaR84BwOzTpqAE7Kq4um9l0LdadIRQ5t_cEvKthHT_IuhpjG5zYlpp0XXNYc_PtX3AcVDw8q-twOJzid6wD0D8akWcR5_JftmkDeFNg"/>
+<img class="w-7 h-7 border-2 border-outline object-cover bg-tertiary-container" data-alt="Portrait of a stylish city dweller with bold geometric glasses, warm paper background, high contrast" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBZ-d6tqik1y7PDxHGjMDvhE92PffPH7FJvJEQ4TIDBwBQkwCbUwD8UX8bT_40Nf1WZtagAN-Z6N6oCenXfU8ST42HKMtwFgj0_cXHPJgJN8g2cL2iUUxeYxQJg7H7vZPUGaYzkviVwqdNfjmhgJ0wXUXBdZa_3VqdJbT3dR7a-3G4TzYJ7EeLmg4902db0TkFAY7Z7aY98p8wChaOeju2YrFKjmyHtdekntH2i7w"/>
+<img class="w-7 h-7 border-2 border-outline object-cover bg-secondary-container" data-alt="Portrait of an energetic streetwear enthusiast smiling, minimal studio lighting, neo-brutalist aesthetic" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDh_ihJqKDHXzTuV2RrY3_jP9PI53qTpG9JhWtbTqplci5c3bAH15wx37Ag60pOx5W5aCSnF0P-OvFYpWhVIria0ERC1iR92PZIDevZXvFc3TXdwICyKfNzm3DmKVUpRyscjFNepLH1efZujnrGmHhtfaUqG76c9GSPq98_QA2HlmrBNtzVNHvaUu5vgLSUBCPdRTOKpyPWx1-bFb-Zxq1idZpx5CA2FzOHECb7hg"/>
+<span class="w-7 h-7 bg-primary text-on-primary border-2 border-outline font-label font-bold text-[10px] flex items-center justify-center">+139</span>
+</div>
+<button class="px-4 py-2 bg-primary text-on-primary hover:bg-primary-container hover:text-on-primary-container border-2 border-outline font-label font-bold text-xs uppercase tracking-wider transition-colors">
+        JOIN WAVE →
+      </button>
+</div>
+</section>
+<!-- CURRENT STANDINGS List (#01–#05) -->
+<section class="flex flex-col gap-2.5">
+<div class="flex items-center justify-between">
+<h3 class="font-headline font-bold text-lg uppercase tracking-tight text-on-surface">
+        CURRENT STANDINGS
+      </h3>
+<span class="font-label text-[11px] font-bold uppercase text-on-surface-variant" id="standings-subtitle">
+        Sorted by Hype Score
+      </span>
+</div>
+<div class="flex flex-col gap-2.5" id="standings-list">
+<!-- #01 -->
+<div class="flex items-center gap-3 p-3 bg-primary-container text-on-primary-container border-2 border-outline shadow-[3px_3px_0px_#1a1a1a]">
+<span class="font-headline font-bold text-2xl leading-none w-9 shrink-0">#01</span>
+<div class="flex-1 min-w-0">
+<div class="flex items-center gap-1.5">
+<h4 class="font-headline font-bold text-sm uppercase truncate">ESSEX MARKET ROOFTOP</h4>
+</div>
+<p class="font-body text-xs text-on-primary-container/80 truncate">Indie Vinyl &amp; Rooftop Drinks • 142 here</p>
+</div>
+<div class="text-right shrink-0">
+<span class="font-headline font-bold text-base block leading-none">98</span>
+<span class="font-label text-[10px] font-bold uppercase text-secondary">+184%</span>
+</div>
+</div>
+<!-- #02 -->
+<div class="flex items-center gap-3 p-3 bg-surface-container-lowest text-on-surface border-2 border-outline shadow-[3px_3px_0px_#1a1a1a]">
+<span class="font-headline font-bold text-2xl leading-none w-9 shrink-0 text-on-surface-variant">#02</span>
+<div class="flex-1 min-w-0">
+<h4 class="font-headline font-bold text-sm uppercase truncate">WASHINGTON SQ. SKATE JAM</h4>
+<p class="font-body text-xs text-on-surface-variant truncate">Street Culture • 96 here</p>
+</div>
+<div class="text-right shrink-0">
+<span class="font-headline font-bold text-base block leading-none">91</span>
+<span class="font-label text-[10px] font-bold uppercase text-tertiary">+62%</span>
+</div>
+</div>
+<!-- #03 -->
+<div class="flex items-center gap-3 p-3 bg-surface-container-lowest text-on-surface border-2 border-outline shadow-[3px_3px_0px_#1a1a1a]">
+<span class="font-headline font-bold text-2xl leading-none w-9 shrink-0 text-on-surface-variant">#03</span>
+<div class="flex-1 min-w-0">
+<h4 class="font-headline font-bold text-sm uppercase truncate">ORCHARD ST. GALLERY HOP</h4>
+<p class="font-body text-xs text-on-surface-variant truncate">Art &amp; Design • 74 here</p>
+</div>
+<div class="text-right shrink-0">
+<span class="font-headline font-bold text-base block leading-none">85</span>
+<span class="font-label text-[10px] font-bold uppercase text-tertiary">+41%</span>
+</div>
+</div>
+<!-- #04 -->
+<div class="flex items-center gap-3 p-3 bg-surface-container-lowest text-on-surface border-2 border-outline shadow-[3px_3px_0px_#1a1a1a]">
+<span class="font-headline font-bold text-2xl leading-none w-9 shrink-0 text-on-surface-variant">#04</span>
+<div class="flex-1 min-w-0">
+<h4 class="font-headline font-bold text-sm uppercase truncate">CHINATOWN NIGHT BITES</h4>
+<p class="font-body text-xs text-on-surface-variant truncate">Foodies • 68 here</p>
+</div>
+<div class="text-right shrink-0">
+<span class="font-headline font-bold text-base block leading-none">79</span>
+<span class="font-label text-[10px] font-bold uppercase text-on-surface-variant">+19%</span>
+</div>
+</div>
+<!-- #05 -->
+<div class="flex items-center gap-3 p-3 bg-surface-container-lowest text-on-surface border-2 border-outline shadow-[3px_3px_0px_#1a1a1a]">
+<span class="font-headline font-bold text-2xl leading-none w-9 shrink-0 text-on-surface-variant">#05</span>
+<div class="flex-1 min-w-0">
+<h4 class="font-headline font-bold text-sm uppercase truncate">SEWARD PARK CHESS</h4>
+<p class="font-body text-xs text-on-surface-variant truncate">Games &amp; Chill • 41 here</p>
+</div>
+<div class="text-right shrink-0">
+<span class="font-headline font-bold text-base block leading-none">72</span>
+<span class="font-label text-[10px] font-bold uppercase text-on-surface-variant">+12%</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Community Vibe Pulse Anonymous Voting Widget -->
+<section class="w-full bg-tertiary-container text-on-tertiary-container border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] p-4 flex flex-col gap-3">
+<div class="flex items-center justify-between">
+<span class="font-label font-bold text-[10px] uppercase tracking-wider bg-primary text-on-primary px-2 py-0.5">
+        COMMUNITY VIBE PULSE
+      </span>
+<span class="font-label text-[11px] font-bold uppercase text-on-tertiary-container" id="vibe-total-votes">
+        318 Anonymous Votes
+      </span>
+</div>
+<h3 class="font-headline font-bold text-xl leading-tight uppercase">
+      WHAT'S THE VIBE RIGHT NOW?
+    </h3>
+<div class="flex flex-col gap-2" id="vibe-options">
+<button class="vibe-btn relative w-full text-left p-2.5 bg-surface-container-lowest border-2 border-outline font-label font-bold text-xs uppercase flex items-center justify-between overflow-hidden active:translate-y-0.5 transition-all" data-vibe="electric">
+<span class="vibe-bar absolute inset-y-0 left-0 bg-primary-container transition-all duration-500" style="width: 0%;"></span>
+<span class="relative z-10 flex items-center gap-2">
+<span>⚡</span> ELECTRIC &amp; LOUD
+        </span>
+<span class="vibe-pct relative z-10 font-headline font-bold text-sm opacity-0 transition-opacity">52%</span>
+</button>
+<button class="vibe-btn relative w-full text-left p-2.5 bg-surface-container-lowest border-2 border-outline font-label font-bold text-xs uppercase flex items-center justify-between overflow-hidden active:translate-y-0.5 transition-all" data-vibe="artsy">
+<span class="vibe-bar absolute inset-y-0 left-0 bg-secondary-container transition-all duration-500" style="width: 0%;"></span>
+<span class="relative z-10 flex items-center gap-2">
+<span>🎨</span> CHILL &amp; ARTSY
+        </span>
+<span class="vibe-pct relative z-10 font-headline font-bold text-sm opacity-0 transition-opacity">31%</span>
+</button>
+<button class="vibe-btn relative w-full text-left p-2.5 bg-surface-container-lowest border-2 border-outline font-label font-bold text-xs uppercase flex items-center justify-between overflow-hidden active:translate-y-0.5 transition-all" data-vibe="chaotic">
+<span class="vibe-bar absolute inset-y-0 left-0 bg-surface-container-highest transition-all duration-500" style="width: 0%;"></span>
+<span class="relative z-10 flex items-center gap-2">
+<span>🔥</span> CHAOTIC GOOD
+        </span>
+<span class="vibe-pct relative z-10 font-headline font-bold text-sm opacity-0 transition-opacity">17%</span>
+</button>
+</div>
+<p class="font-body text-[11px] font-medium text-on-tertiary-container/80" id="vibe-feedback">
+      Tap to cast your anonymous pulse check for Lower East Side.
+    </p>
+</section>
+</div>
+<script>
+  (function () {
+    const tabTop = document.getElementById('tab-top-hype');
+    const tabSpiking = document.getElementById('tab-spiking-fast');
+    const standingsList = document.getElementById('standings-list');
+    const standingsSubtitle = document.getElementById('standings-subtitle');
+
+    const topHypeData = [
+      { rank: '#01', name: 'ESSEX MARKET ROOFTOP', desc: 'Indie Vinyl & Rooftop Drinks • 142 here', score: '98', delta: '+184%', highlight: true },
+      { rank: '#02', name: 'WASHINGTON SQ. SKATE JAM', desc: 'Street Culture • 96 here', score: '91', delta: '+62%', highlight: false },
+      { rank: '#03', name: 'ORCHARD ST. GALLERY HOP', desc: 'Art & Design • 74 here', score: '85', delta: '+41%', highlight: false },
+      { rank: '#04', name: 'CHINATOWN NIGHT BITES', desc: 'Foodies • 68 here', score: '79', delta: '+19%', highlight: false },
+      { rank: '#05', name: 'SEWARD PARK CHESS', desc: 'Games & Chill • 41 here', score: '72', delta: '+12%', highlight: false }
+    ];
+
+    const spikingFastData = [
+      { rank: '#01', name: 'ESSEX MARKET ROOFTOP', desc: 'Indie Vinyl & Rooftop Drinks • 142 here', score: '98', delta: '+184%', highlight: true },
+      { rank: '#02', name: 'LUDLOW POP-UP ZINE FAIR', desc: 'Print & DIY • 53 here', score: '84', delta: '+128%', highlight: false },
+      { rank: '#03', name: 'WASHINGTON SQ. SKATE JAM', desc: 'Street Culture • 96 here', score: '91', delta: '+62%', highlight: false },
+      { rank: '#04', name: 'ORCHARD ST. GALLERY HOP', desc: 'Art & Design • 74 here', score: '85', delta: '+41%', highlight: false },
+      { rank: '#05', name: 'ALLEN ST. COFFEE RAVE', desc: 'Music & Espresso • 39 here', score: '76', delta: '+37%', highlight: false }
+    ];
+
+    function renderStandings(items) {
+      standingsList.innerHTML = items.map(item => `
+        <div class="flex items-center gap-3 p-3 ${item.highlight ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-lowest text-on-surface'} border-2 border-outline shadow-[3px_3px_0px_#1a1a1a]">
+          <span class="font-headline font-bold text-2xl leading-none w-9 shrink-0 ${item.highlight ? '' : 'text-on-surface-variant'}">${item.rank}</span>
+          <div class="flex-1 min-w-0">
+            <h4 class="font-headline font-bold text-sm uppercase truncate">${item.name}</h4>
+            <p class="font-body text-xs ${item.highlight ? 'text-on-primary-container/80' : 'text-on-surface-variant'} truncate">${item.desc}</p>
+          </div>
+          <div class="text-right shrink-0">
+            <span class="font-headline font-bold text-base block leading-none">${item.score}</span>
+            <span class="font-label text-[10px] font-bold uppercase ${item.highlight ? 'text-secondary' : 'text-tertiary'}">${item.delta}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function setActiveTab(activeBtn, inactiveBtn) {
+      activeBtn.className = 'py-2.5 px-3 bg-primary-container text-on-primary-container border-2 border-outline font-label font-bold text-xs uppercase tracking-wide shadow-[3px_3px_0px_#1a1a1a] transition-all flex items-center justify-center gap-1.5';
+      inactiveBtn.className = 'py-2.5 px-3 bg-surface-container-lowest text-on-surface border-2 border-outline font-label font-bold text-xs uppercase tracking-wide hover:bg-surface-container transition-all flex items-center justify-center gap-1.5';
+    }
+
+    tabTop.addEventListener('click', () => {
+      setActiveTab(tabTop, tabSpiking);
+      standingsSubtitle.textContent = 'Sorted by Hype Score';
+      renderStandings(topHypeData);
+    });
+
+    tabSpiking.addEventListener('click', () => {
+      setActiveTab(tabSpiking, tabTop);
+      standingsSubtitle.textContent = 'Sorted by Surge Velocity';
+      renderStandings(spikingFastData);
+    });
+
+    // Community Vibe Pulse Voting
+    const vibeBtns = document.querySelectorAll('.vibe-btn');
+    const vibeTotal = document.getElementById('vibe-total-votes');
+    const vibeFeedback = document.getElementById('vibe-feedback');
+    let hasVoted = false;
+
+    const votes = { electric: 165, artsy: 99, chaotic: 54 };
+
+    vibeBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-vibe');
+        if (!hasVoted) {
+          votes[key] += 1;
+          hasVoted = true;
+        }
+        const total = votes.electric + votes.artsy + votes.chaotic;
+        vibeTotal.textContent = `${total} Anonymous Votes`;
+        vibeFeedback.textContent = 'Pulse recorded! Live neighborhood vibe updated.';
+
+        vibeBtns.forEach(b => {
+          const k = b.getAttribute('data-vibe');
+          const pct = Math.round((votes[k] / total) * 100);
+          b.querySelector('.vibe-bar').style.width = `${pct}%`;
+          const pctEl = b.querySelector('.vibe-pct');
+          pctEl.textContent = `${pct}%`;
+          pctEl.classList.remove('opacity-0');
+        });
+      });
+    });
+  })();
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe pointer-events-none" data-active-classes="text-[#1a1a1a] font-bold"><div class="px-space-md pb-space-sm"><div class="pointer-events-auto h-16 bg-surface-container-lowest border-2 border-[#1a1a1a] rounded-[4px] flex items-center justify-around px-space-xs"><a class="flex flex-col items-center justify-center w-14 h-12 rounded-[4px] text-on-surface-variant hover:text-[#1a1a1a] transition-all" data-path="discover" href="#"><span class="material-symbols-outlined text-[24px]">explore</span><span class="font-label text-[10px] font-bold mt-0.5">Discover</span></a><a class="flex flex-col items-center justify-center w-14 h-12 rounded-[4px] text-on-surface-variant hover:text-[#1a1a1a] transition-all" data-path="live-map" href="#"><span class="material-symbols-outlined text-[24px]">fmd_good</span><span class="font-label text-[10px] font-bold mt-0.5">Live Map</span></a><a class="flex items-center justify-center w-11 h-11 rounded-[4px] border-2 border-[#1a1a1a] bg-primary-container text-[#1a1a1a] active:translate-y-0.5 transition-all" data-path="create-event" href="#"><span class="material-symbols-outlined text-[26px]">add</span></a><a class="flex flex-col items-center justify-center w-14 h-12 rounded-[4px] text-on-surface-variant hover:text-[#1a1a1a] transition-all" data-path="hype-radar" href="#"><span class="material-symbols-outlined text-[24px] text-secondary">local_fire_department</span><span class="font-label text-[10px] font-bold mt-0.5">Hype</span></a><a class="flex flex-col items-center justify-center w-14 h-12 rounded-[4px] text-on-surface-variant hover:text-[#1a1a1a] transition-all" data-path="profile-activity" href="#"><span class="material-symbols-outlined text-[24px]">person</span><span class="font-label text-[10px] font-bold mt-0.5">Profile</span></a></div></div></nav></body></html>

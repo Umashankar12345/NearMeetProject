@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -138,7 +139,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setOnExitAnimationListener { it.remove() }
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) openEventId.value = intent?.getStringExtra(NotificationHelper.EXTRA_EVENT_ID)
         setContent {
@@ -560,6 +564,12 @@ fun NearMeetApp(openEventId: String? = null, onOpenEventHandled: () -> Unit = {}
                             route = Route.Main
                             appState.loadEvents()
                             showMessage("Meetup deleted.")
+                        },
+                        onHostBlocked = { name ->
+                            appState.selectedEvent = null
+                            route = Route.Main
+                            appState.loadEvents() // their meetups disappear from the feed and map
+                            showMessage("$name is blocked.")
                         }
                     )
                 }

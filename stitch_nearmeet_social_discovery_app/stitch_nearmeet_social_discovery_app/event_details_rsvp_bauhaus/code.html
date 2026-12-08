@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><title>NearMeet</title><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#f5f0e8;}body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script><script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+          "background": "#f5f0e8",
+          "secondary-fixed": "#ffdad6",
+          "on-primary-fixed": "#1a1a1a",
+          "surface": "#f5f0e8",
+          "on-secondary-fixed-variant": "#1a1a1a",
+          "on-error": "#ffffff",
+          "error": "#cc0000",
+          "inverse-surface": "#1a1a1a",
+          "surface-container-low": "#f2ede5",
+          "surface-container": "#eee9e0",
+          "secondary-fixed-dim": "#ffb3ab",
+          "surface-dim": "#d6d1c9",
+          "tertiary-fixed-dim": "#a8c6ff",
+          "surface-container-highest": "#e2ddd4",
+          "outline-variant": "#d0cbc3",
+          "surface-tint": "#1a1a1a",
+          "on-error-container": "#93000a",
+          "on-primary-fixed-variant": "#1a1a1a",
+          "on-background": "#1a1a1a",
+          "surface-variant": "#e8e3da",
+          "on-tertiary": "#ffffff",
+          "on-surface-variant": "#4a4a4a",
+          "on-primary": "#ffffff",
+          "outline": "#1a1a1a",
+          "surface-container-high": "#e8e3da",
+          "inverse-on-surface": "#f5f0e8",
+          "surface-bright": "#faf7f2",
+          "primary": "#1a1a1a",
+          "on-secondary-container": "#1a1a1a",
+          "secondary-container": "#ffdad6",
+          "on-primary-container": "#1a1a1a",
+          "primary-fixed": "#ffcc00",
+          "secondary": "#e63b2e",
+          "error-container": "#ffdad6",
+          "on-tertiary-fixed": "#1a1a1a",
+          "on-secondary-fixed": "#1a1a1a",
+          "on-surface": "#1a1a1a",
+          "on-secondary": "#1a1a1a",
+          "on-tertiary-container": "#1a1a1a",
+          "tertiary-fixed": "#d6e3ff",
+          "tertiary": "#0055ff",
+          "surface-container-lowest": "#ffffff",
+          "tertiary-container": "#d6e3ff",
+          "primary-fixed-dim": "#e6b800",
+          "inverse-primary": "#f5f0e8",
+          "primary-container": "#ffcc00",
+          "on-tertiary-fixed-variant": "#1a1a1a"
+        },
+        "borderRadius": {
+          "DEFAULT": "0.125rem",
+          "lg": "0.25rem",
+          "xl": "0.5rem",
+          "full": "0.75rem"
+        },
+        "spacing": {
+          "space-xs": "0.25rem",
+          "space-sm": "0.5rem",
+          "space-md": "1rem",
+          "space-lg": "1.5rem",
+          "space-xl": "2rem"
+        },
+        "fontFamily": {
+          "headline": ["Space Grotesk", "sans-serif"],
+          "display": ["Space Grotesk", "sans-serif"],
+          "body": ["Inter", "sans-serif"],
+          "label": ["Space Grotesk", "sans-serif"]
+        }
+      },
+    },
+  }
+</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head><body class="bg-surface text-on-surface font-body text-[14px] flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface border-b-2 border-outline"><div class="h-16 px-space-md flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm"><button class="w-10 h-10 flex items-center justify-center rounded-[4px] border-2 border-outline bg-surface-container-lowest hover:bg-primary-container transition-colors text-on-surface" onclick="history.back()"><span class="material-symbols-outlined text-[22px]">arrow_back</span></button><img alt="NearMeet Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAG01JVWis0DGG-q9WdjimSyTTFZk8FvgNCGZQ8xnicNOKArgPbFImOOfRZ5y_h57FV0xBkdviYEfNh64DU3dByKj_vkJytCXQiBtA-TsmKAsSIovVoPSEVItTnlS4tN5JtPl5bJPRZn3SPou3M25z2IBeOaFfcjVc9RzRSMS_fWSEBzW_ZXeFGZr_wh_mAUE5smSM5w4hNt0MxGgdSArjx0xlE8AQHH_asRIhvlA"/><h1 class="font-headline font-bold text-[18px] text-on-surface tracking-tight uppercase truncate max-w-[170px]">Event Details</h1></div><div class="flex items-center gap-space-xs"><div class="w-10 h-10 flex items-center justify-center"><img alt="Profile" class="w-9 h-9 rounded-[4px] border-2 border-outline object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB8J0uuUn6nzFOFkARSdRICIBuSXslKcqfUyq_oxOAff0mnndy4rxc44lzWDXW1E8xhYHGCD_I3bWh22Oq_DYvnDBJx5MnvwOqIrUCZvhc5KEV2-CBKWbdgxzyHSPHdlMqUkxfouN7emu7akEBMmO4mlf48Jqa6ZYebPIgp2hQBRSKbz0pYXs99ypwU-PIawP5rPy7QUTgZ-is9rLoftc7wYGGL-44zajnVoznQ4A"/></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-safe bg-surface min-h-screen"><div class="flex flex-col w-full pb-28">
+<div class="px-4 pt-4">
+<div class="relative w-full h-64 border-2 border-outline shadow-[6px_6px_0px_#1a1a1a] overflow-hidden bg-surface-container-highest">
+<img class="w-full h-full object-cover" data-alt="Atmospheric underground listening bar in Williamsburg with warm tungsten lighting, shelves of vintage vinyl records, a brushed steel turntable setup, and friends clinking glasses of cloudy amber natural wine on a raw concrete bar, editorial film photography, high contrast, warm paper and yellow accents" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD2cDvx1Ra42Hi3Tb_FhOPFwxfJIPKqXz2rCN_wJLglX6qac7_OLz6Sk_UoBeGk0dAyG2Odw6BWvyy9pi-w9bsj2XP0dydAEvr5xu8UB-dukkQxp80X7X8c9kI9a1iZ5GsWtE2Bc7PIHLu9p_2rSySWZnY4B-vKHfXGeNkaipSKh39GaR78TZ888EPR_z_7yeOnUjtvbrgWbpUE-1ITtKo-aSURn2HyAeeEH7giPQ"/>
+<div class="absolute inset-0 bg-gradient-to-t from-primary/80 via-primary/20 to-transparent"></div>
+<div class="absolute top-3 left-3 flex flex-wrap gap-2">
+<span class="px-2.5 py-1 bg-secondary text-on-primary font-headline font-bold text-[11px] tracking-wider uppercase border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">local_fire_department</span>
+          SELLING FAST
+        </span>
+<span class="px-2.5 py-1 bg-primary-container text-on-primary-container font-headline font-bold text-[11px] tracking-wider uppercase border-2 border-outline shadow-[2px_2px_0px_#1a1a1a]">
+          98% Community Hype
+        </span>
+</div>
+<button class="absolute top-3 right-3 w-10 h-10 bg-surface-container-lowest text-on-surface border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] flex items-center justify-center hover:bg-primary-container transition-colors" id="save-btn" onclick="toggleSave()">
+<span class="material-symbols-outlined text-[20px]" id="save-icon">bookmark</span>
+</button>
+<div class="absolute bottom-3 left-3 right-3 flex items-center justify-between">
+<span class="px-3 py-1 bg-surface-container-lowest text-on-surface font-headline font-bold text-[12px] tracking-wider uppercase border-2 border-outline shadow-[3px_3px_0px_#1a1a1a] flex items-center gap-1.5" id="spots-badge">
+<span class="w-2 h-2 bg-secondary inline-block"></span>
+<span id="spots-count">12</span> Spots Left
+        </span>
+<button class="px-2.5 py-1 bg-surface-container-lowest text-on-surface font-headline font-bold text-[11px] uppercase border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] flex items-center gap-1 hover:bg-primary-container transition-colors" onclick="shareEvent()">
+<span class="material-symbols-outlined text-[14px]">share</span>
+          Share
+        </button>
+</div>
+</div>
+</div>
+<div class="px-4 pt-5 flex flex-wrap gap-2">
+<span class="px-2.5 py-1 bg-tertiary text-on-tertiary font-headline font-bold text-[11px] tracking-wider uppercase border-2 border-outline">Vinyl</span>
+<span class="px-2.5 py-1 bg-surface-container-lowest text-on-surface font-headline font-bold text-[11px] tracking-wider uppercase border-2 border-outline">Natural Wine</span>
+<span class="px-2.5 py-1 bg-surface-container-lowest text-on-surface font-headline font-bold text-[11px] tracking-wider uppercase border-2 border-outline">Listening Bar</span>
+</div>
+<div class="px-4 pt-3">
+<h2 class="font-headline font-bold text-[30px] leading-[1.08] tracking-tight text-on-surface uppercase">
+      Underground Vinyl &amp; Natural Wine Social
+    </h2>
+<p class="mt-2.5 text-[14px] leading-relaxed text-on-surface-variant">
+      Spinning rare Japanese jazz-fusion, dub, and Balearic pressings on a custom rotary sound system. Three low-intervention skin-contact pours included with entry.
+    </p>
+</div>
+<div class="px-4 pt-5">
+<div class="bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] p-4 flex items-center justify-between gap-3">
+<div class="flex items-center gap-3.5 min-w-0">
+<div class="w-12 h-12 bg-primary-container border-2 border-outline flex flex-col items-center justify-center shrink-0">
+<span class="font-headline font-bold text-[10px] uppercase leading-none text-on-primary-container">OCT</span>
+<span class="font-headline font-bold text-[20px] leading-tight text-on-primary-container">24</span>
+</div>
+<div class="min-w-0">
+<p class="font-headline font-bold text-[15px] text-on-surface uppercase truncate">Friday, Oct 24 • 8:00 PM</p>
+<p class="text-[12px] text-on-surface-variant truncate">8:00 PM – 1:00 AM EDT • 21+ Only</p>
+</div>
+</div>
+<button class="px-3 py-2 bg-surface-container border-2 border-outline font-headline font-bold text-[11px] uppercase hover:bg-primary-container transition-colors shrink-0" onclick="addToCalendar()">
+        + Cal
+      </button>
+</div>
+</div>
+<div class="px-4 pt-5">
+<div class="bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] overflow-hidden">
+<div class="w-full h-36 bg-cover bg-center border-b-2 border-outline" data-location="Williamsburg, Brooklyn, NY" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAUnNWtC4vF4LZ67ndAfS5HZ_YCiCG1g89a0ZsPOmveDnSSmtamPkOFMN9yOL5i5g_MEHKLeqUnc-AzkgeMwtbX8cVxm3pRzIIkNG1URtxp7H8siFN7pLVgf2B7pdCrczuNVdMJUu2kPNYGlOqJ0ddkMPvbJ6-y5aG2BBpw7GzAPFWp22W5LjfeHEKyu2556MHVbUwx0IArYB7ZllvkByiw5kO9aFdTQwx96lYKcA')"></div>
+<div class="p-4 flex items-center justify-between gap-3">
+<div class="min-w-0">
+<p class="font-headline font-bold text-[14px] text-on-surface uppercase truncate">Sub-Basement 4B</p>
+<p class="text-[12px] text-on-surface-variant truncate">142 Wythe Ave, Williamsburg, NY</p>
+</div>
+<button class="px-3 py-2 bg-tertiary text-on-tertiary font-headline font-bold text-[11px] uppercase border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] hover:bg-primary hover:text-on-primary transition-colors flex items-center gap-1 shrink-0" onclick="openDirections()">
+<span class="material-symbols-outlined text-[15px]">directions</span>
+          Get Directions
+        </button>
+</div>
+</div>
+</div>
+<div class="px-4 pt-5">
+<div class="bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] p-4 flex items-center justify-between gap-3">
+<div class="flex items-center gap-3 min-w-0">
+<img class="w-12 h-12 object-cover border-2 border-outline shrink-0" data-alt="Portrait of a stylish event host in a boxy black jacket holding a vintage vinyl sleeve, warm studio lighting, neo-brutalist editorial portrait" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAgiQ_9CDTEPM0d6PwSIu5fthniqzCTR7DRDa3lwjsxphhcyeOCUSvUCvv-XNH0TkdB1ZIZ5gec0aF3HzjbbIUoHVnE1synU_ZkiDM9MCn4OQaSPyR55CPgtdSyLHJDGBIPzbzkPJWWhHpUskt6S210VOhKQdxMAapiY88qNfrbMBo7ZtYCkbA0JiBjyV6uy_4qOE_DdoLUVUB4W87G-twGlXmb3fsvQ8IEyQQc4A"/>
+<div class="min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-headline font-bold text-[14px] text-on-surface uppercase truncate">wax_and_tannins</span>
+<span class="material-symbols-outlined text-[15px] text-tertiary" style="font-variation-settings: 'FILL' 1;">verified</span>
+</div>
+<p class="text-[12px] text-on-surface-variant truncate">Hosted 18 sold-out listening sessions</p>
+</div>
+</div>
+<button class="px-3 py-1.5 bg-primary text-on-primary font-headline font-bold text-[11px] uppercase border-2 border-outline hover:bg-primary-container hover:text-on-primary-container transition-colors shrink-0" id="follow-btn" onclick="toggleFollow()">
+        Follow
+      </button>
+</div>
+</div>
+<div class="px-4 pt-5">
+<div class="bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] p-4">
+<div class="flex items-center justify-between mb-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-on-surface">radar</span>
+<h3 class="font-headline font-bold text-[14px] uppercase tracking-wider text-on-surface">AI Hype Radar</h3>
+</div>
+<span class="px-2 py-0.5 bg-primary-container text-on-primary-container font-headline font-bold text-[11px] uppercase border-2 border-outline">98% Match</span>
+</div>
+<div class="space-y-3">
+<div>
+<div class="flex justify-between text-[12px] font-headline font-bold uppercase mb-1">
+<span>Acoustic &amp; Sound</span>
+<span>96%</span>
+</div>
+<div class="w-full h-3 bg-surface-container border-2 border-outline">
+<div class="h-full bg-primary-container border-r-2 border-outline" style="width: 96%;"></div>
+</div>
+</div>
+<div>
+<div class="flex justify-between text-[12px] font-headline font-bold uppercase mb-1">
+<span>Crowd Vibe</span>
+<span>94%</span>
+</div>
+<div class="w-full h-3 bg-surface-container border-2 border-outline">
+<div class="h-full bg-tertiary border-r-2 border-outline" style="width: 94%;"></div>
+</div>
+</div>
+<div>
+<div class="flex justify-between text-[12px] font-headline font-bold uppercase mb-1">
+<span>Wine Curation</span>
+<span>91%</span>
+</div>
+<div class="w-full h-3 bg-surface-container border-2 border-outline">
+<div class="h-full bg-secondary border-r-2 border-outline" style="width: 91%;"></div>
+</div>
+</div>
+</div>
+<p class="mt-3 text-[12px] text-on-surface-variant border-t-2 border-outline pt-2.5">
+<strong class="text-on-surface uppercase font-headline">Summary:</strong> Attendees rave about the zero-phone policy on the dancefloor and rare Pet-Nat pours.
+      </p>
+</div>
+</div>
+<div class="px-4 pt-5">
+<div class="bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] p-4 flex items-center justify-between gap-3">
+<div>
+<h3 class="font-headline font-bold text-[13px] uppercase tracking-wider text-on-surface">Who's Going</h3>
+<p class="text-[12px] text-on-surface-variant mt-0.5">48 neighbors • 6 friends</p>
+</div>
+<div class="flex items-center -space-x-2.5">
+<img class="w-9 h-9 object-cover border-2 border-outline bg-surface-container" data-alt="Portrait of young creative woman with round glasses, warm lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBnMdpw5USIWoRsl1xB627REbWjl5RM8IU05vFWAkSe_iknPoQqCtxIcaZtXmzE_KoQRcrEXIqwFs63Kd5MIvuGbFrTwovLhUSrF_xIIaZhLxCWJW200mtUi5xOyVnffbBM5Jlr2UGKnPhTRaoipR4p8Ki70PMi3JxxHdEeMVn4T2yPItWefYAsEeSqpWeTXcTBTX7QegtqynTnW3tnouT5c4xaHPtpqipywgyVBw"/>
+<img class="w-9 h-9 object-cover border-2 border-outline bg-surface-container" data-alt="Portrait of young man in vintage denim jacket, warm lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCrSpHxWfqolGn42Pnd6S-w_LQoBDDUiQw7LnOArcRwmRbP9K0ha6FpWUCu5p0AN9MOeHTjWfsctE9iHrXTvJ-ok6JwemIvNqIYCa_sdSyE3z-7FsOfVKTozqJ8G3XXjtcbcMzEnGBm05Smmtws6U8C3NNyU9z-qm6qjVV7AQO-jwCshj5ChpjJFR311KFagRP2CgjKYJqXK531Oiu5ytsNpqbmPsosxHQdM_mFRQ"/>
+<img class="w-9 h-9 object-cover border-2 border-outline bg-surface-container" data-alt="Portrait of woman with curly hair smiling, warm editorial lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCjC3_TZkN1R9rF7jtbyNiQWFluwDDzEUBIGW8DR5FHUdMcibxORBTB-jcoDRcjhV6DrsZM1ZsEf7_VUGUm-wkl5dPNgvejS8OrzFOGyWWBWqCecNFKTo2cE3iZ79JkvY2gQ1P-H2gY94UfJBXoma7QFUlevBO5vlCMsMjYnCaMle0P6pU46RrqVyYpzt1ns5OpQg8ZLEMVm4614caoMyyckvdQ4yC2UvGu3KbTtQ"/>
+<img class="w-9 h-9 object-cover border-2 border-outline bg-surface-container" data-alt="Portrait of man with beanie in moody cafe lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCrjLnlgWDijOnBeiQhOZA1MuQLMz4zMaojva5p951tgXKY1iDz_RnToFEYiDXt5fZ_B2BX-bytd239AaLnLvBHyC48NTxVIEfmv1lyAiDNick-NQHjc4yIpipBzHkRpO8KpQt4UxAZCNbT8I8pEE-g24dyeS5AOG9WxiKPIsU7ERPIldd85LBjEFr2i2xDOjvdQd9LX6h0g_T21Jnw16ygXLBOiXzjF3hqXYSiMQ"/>
+<div class="w-9 h-9 bg-primary-container border-2 border-outline flex items-center justify-center font-headline font-bold text-[11px] text-on-primary-container">
+          +44
+        </div>
+</div>
+</div>
+</div>
+<div class="px-4 pt-5">
+<div class="bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] p-4">
+<div class="flex items-center justify-between mb-3">
+<h3 class="font-headline font-bold text-[14px] uppercase tracking-wider text-on-surface">Event Discussion Room</h3>
+<span class="flex items-center gap-1 text-[11px] font-headline font-bold uppercase text-secondary">
+<span class="w-2 h-2 bg-secondary inline-block"></span>
+          Live
+        </span>
+</div>
+<div class="space-y-2.5 mb-3" id="chat-list">
+<div class="bg-surface-container border-2 border-outline p-2.5">
+<div class="flex items-center justify-between mb-1">
+<span class="font-headline font-bold text-[11px] uppercase text-on-surface">@maya_spins</span>
+<span class="text-[10px] text-on-surface-variant">12m ago</span>
+</div>
+<p class="text-[13px] text-on-surface">Bringing a few 70s Ethiopian jazz 45s if open decks happen after midnight!</p>
+</div>
+<div class="bg-surface-container border-2 border-outline p-2.5">
+<div class="flex items-center justify-between mb-1">
+<span class="font-headline font-bold text-[11px] uppercase text-on-surface">@julian_bk</span>
+<span class="text-[10px] text-on-surface-variant">4m ago</span>
+</div>
+<p class="text-[13px] text-on-surface">Is the entrance through the unmarked steel door next to the bakery?</p>
+</div>
+</div>
+<form class="flex gap-2" onsubmit="sendMessage(event)">
+<input class="flex-1 min-w-0 bg-surface-container-lowest border-b-2 border-outline px-2 py-2 text-[13px] text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-tertiary" id="chat-input" placeholder="Drop a note for the room..." type="text"/>
+<button class="px-3.5 py-2 bg-primary text-on-primary font-headline font-bold text-[11px] uppercase border-2 border-outline hover:bg-primary-container hover:text-on-primary-container transition-colors shrink-0" type="submit">
+          Send
+        </button>
+</form>
+</div>
+</div>
+</div>
+<div class="fixed bottom-0 left-0 right-0 z-40 bg-surface border-t-2 border-outline px-4 py-3 pb-safe">
+<div class="flex items-center justify-between gap-3">
+<div>
+<p class="font-headline font-bold text-[18px] leading-none text-on-surface">$28 <span class="text-[11px] font-normal text-on-surface-variant uppercase">/ Entry + 3 Pours</span></p>
+<p class="text-[11px] font-headline font-bold uppercase text-secondary mt-1">Instant QR Pass</p>
+</div>
+<button class="px-6 py-3 bg-primary-container text-on-primary-container font-headline font-bold text-[14px] uppercase tracking-wider border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] hover:bg-primary hover:text-on-primary active:translate-x-[2px] active:translate-y-[2px] active:shadow-[2px_2px_0px_#1a1a1a] transition-all" id="rsvp-btn" onclick="handleRSVP()">
+      RSVP NOW
+    </button>
+</div>
+</div>
+<div class="fixed top-20 left-4 right-4 z-50 hidden bg-primary text-on-primary border-2 border-outline shadow-[4px_4px_0px_#ffcc00] px-4 py-3 font-headline font-bold text-[12px] uppercase tracking-wider text-center" id="toast"></div>
+<script>
+  let saved = false;
+  let following = false;
+  let rsvped = false;
+  let spots = 12;
+
+  function showToast(msg) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.classList.remove('hidden');
+    setTimeout(() => toast.classList.add('hidden'), 2400);
+  }
+
+  function toggleSave() {
+    saved = !saved;
+    const btn = document.getElementById('save-btn');
+    const icon = document.getElementById('save-icon');
+    if (saved) {
+      btn.classList.add('bg-primary-container');
+      icon.style.fontVariationSettings = "'FILL' 1";
+      showToast('Saved to your NearMeet list');
+    } else {
+      btn.classList.remove('bg-primary-container');
+      icon.style.fontVariationSettings = "'FILL' 0";
+      showToast('Removed from saved');
+    }
+  }
+
+  function toggleFollow() {
+    following = !following;
+    const btn = document.getElementById('follow-btn');
+    btn.textContent = following ? 'Following' : 'Follow';
+    btn.classList.toggle('bg-primary-container', following);
+    btn.classList.toggle('text-on-primary-container', following);
+    btn.classList.toggle('bg-primary', !following);
+    btn.classList.toggle('text-on-primary', !following);
+  }
+
+  function shareEvent() {
+    showToast('Event link copied to clipboard');
+  }
+
+  function addToCalendar() {
+    showToast('Added Oct 24 to your calendar');
+  }
+
+  function openDirections() {
+    showToast('Opening route to 142 Wythe Ave...');
+  }
+
+  function sendMessage(e) {
+    e.preventDefault();
+    const input = document.getElementById('chat-input');
+    const text = input.value.trim();
+    if (!text) return;
+    const list = document.getElementById('chat-list');
+    const item = document.createElement('div');
+    item.className = 'bg-primary-container/30 border-2 border-outline p-2.5';
+    item.innerHTML = '<div class="flex items-center justify-between mb-1"><span class="font-headline font-bold text-[11px] uppercase text-on-surface">@you</span><span class="text-[10px] text-on-surface-variant">Just now</span></div><p class="text-[13px] text-on-surface"></p>';
+    item.querySelector('p').textContent = text;
+    list.appendChild(item);
+    input.value = '';
+  }
+
+  function handleRSVP() {
+    if (rsvped) {
+      showToast('Your QR Pass is ready in Tickets');
+      return;
+    }
+    rsvped = true;
+    spots -= 1;
+    document.getElementById('spots-count').textContent = spots;
+    const btn = document.getElementById('rsvp-btn');
+    btn.textContent = 'PASS CONFIRMED ✓';
+    btn.classList.remove('bg-primary-container', 'text-on-primary-container');
+    btn.classList.add('bg-tertiary', 'text-on-tertiary');
+    showToast('Spot locked! See you at Sub-Basement 4B');
+  }
+</script></main></body></html>

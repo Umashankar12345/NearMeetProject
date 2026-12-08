@@ -25,6 +25,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.nearmeet.models.Event
+import com.nearmeet.ui.theme.BauhausBlack
 import com.nearmeet.ui.theme.CoralSunset
 import com.nearmeet.ui.theme.ElectricIndigo
 import com.nearmeet.util.LatLng
@@ -198,7 +199,7 @@ fun EventMap(
                         Expression.color(ElectricIndigo.toArgb())
                     )
                 ),
-                PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
+                PropertyFactory.circleStrokeColor(BauhausBlack.toArgb()),
                 PropertyFactory.circleStrokeWidth(2.5f),
             )
         )

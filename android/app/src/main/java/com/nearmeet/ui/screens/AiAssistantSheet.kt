@@ -1,5 +1,8 @@
 package com.nearmeet.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -24,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.nearmeet.models.Event
 import com.nearmeet.network.AiClient
 import com.nearmeet.ui.components.FilterPill
+import com.nearmeet.ui.components.bauhausShadow
 import com.nearmeet.ui.components.eventWhen
 import com.nearmeet.ui.theme.*
 import com.nearmeet.util.DistanceUtils
@@ -38,7 +43,7 @@ private val SUGGESTIONS = listOf(
     "Meet new people over coffee",
 )
 
-/** "Ask NearMeet AI": the user describes what they want; Claude picks from their nearby feed. */
+/** "Ask NearMeet AI": the user describes what they want; AI picks from their nearby feed. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AiAssistantSheet(
@@ -53,6 +58,7 @@ fun AiAssistantSheet(
     var reply by remember { mutableStateOf<String?>(null) }
     var matches by remember { mutableStateOf<List<Event>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
+    val outline = MaterialTheme.colorScheme.outline
 
     fun ask(text: String) {
         val q = text.trim()
@@ -76,7 +82,12 @@ fun AiAssistantSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
+        containerColor = MaterialTheme.colorScheme.background
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -87,15 +98,35 @@ fun AiAssistantSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ElectricIndigo)
-                Text("Ask NearMeet AI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Surface(
+                color = BauhausYellow,
+                shape = RoundedCornerShape(2.dp),
+                border = BorderStroke(2.dp, outline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .background(BauhausBlack, RoundedCornerShape(2.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BauhausYellow, modifier = Modifier.size(18.dp))
+                    }
+                    Column {
+                        Text("ASK NEARMEET AI", style = MaterialTheme.typography.titleMedium, color = BauhausBlack, fontWeight = FontWeight.Black)
+                        Text(
+                            "Picks from the ${events.size} meetup${if (events.size == 1) "" else "s"} near you",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BauhausBlack
+                        )
+                    }
+                }
             }
-            Text(
-                "Describe what you feel like doing. AI picks from the ${events.size} meetup${if (events.size == 1) "" else "s"} near you.",
-                style = MaterialTheme.typography.bodySmall,
-                color = OutlineLight
-            )
 
             OutlinedTextField(
                 value = query,
@@ -103,15 +134,21 @@ fun AiAssistantSheet(
                 placeholder = { Text("e.g. something low-key tonight, under 2 km") },
                 enabled = !asking,
                 singleLine = true,
-                shape = RoundedCornerShape(9999.dp),
+                shape = RoundedCornerShape(2.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    focusedBorderColor = outline,
+                    unfocusedBorderColor = outline
+                ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { ask(query) }),
                 trailingIcon = {
                     if (asking) {
-                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                        CircularProgressIndicator(color = outline, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                     } else {
                         IconButton(onClick = { ask(query) }, enabled = query.isNotBlank()) {
-                            Icon(Icons.Default.Send, contentDescription = "Ask", tint = ElectricIndigo)
+                            Icon(Icons.Default.Send, contentDescription = "Ask", tint = BauhausBlue)
                         }
                     }
                 },
@@ -125,53 +162,72 @@ fun AiAssistantSheet(
             }
 
             error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             }
 
             reply?.let { text ->
-                Surface(
-                    color = ElectricIndigoContainer.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text(
-                        text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(14.dp)
-                    )
-                }
-                matches.forEach { e ->
+                Box(modifier = Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp)) {
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = RoundedCornerShape(2.dp),
+                        border = BorderStroke(2.dp, outline),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenEvent(e) }
+                            .bauhausShadow(3.dp, outline, 2.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Text(
+                            text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+                matches.forEach { e ->
+                    Box(modifier = Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp)) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            shape = RoundedCornerShape(2.dp),
+                            border = BorderStroke(2.dp, outline),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bauhausShadow(3.dp, outline, 2.dp)
+                                .clickable { onOpenEvent(e) }
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(e.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    listOfNotNull(eventWhen(e), e.distance_m?.let { DistanceUtils.format(it) }).joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = OutlineLight
-                                )
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(e.title.uppercase(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        listOfNotNull(eventWhen(e), e.distance_m?.let { DistanceUtils.format(it) }).joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .background(BauhausBlue, RoundedCornerShape(2.dp))
+                                        .border(1.5.dp, outline, RoundedCornerShape(2.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.ChevronRight, contentDescription = "Open", tint = Color.White)
+                                }
                             }
-                            Icon(Icons.Default.ChevronRight, contentDescription = "Open", tint = OutlineLight)
                         }
                     }
                 }
                 TextButton(onClick = { reply = null; matches = emptyList(); query = "" }) {
-                    Text("Ask something else")
+                    Text("ASK SOMETHING ELSE", fontWeight = FontWeight.Bold, color = BauhausBlue)
                 }
             }
 
             Text(
                 "AI can make mistakes. Check the meetup details before you go.",
                 style = MaterialTheme.typography.labelSmall,
-                color = OutlineLight
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

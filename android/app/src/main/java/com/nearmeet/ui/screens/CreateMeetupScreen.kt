@@ -2,11 +2,12 @@ package com.nearmeet.ui.screens
 
 import android.text.format.DateFormat
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +41,7 @@ import com.nearmeet.ui.components.LocationPickerMap
 import com.nearmeet.util.ImageUtils
 import com.nearmeet.network.AiClient
 import com.nearmeet.ui.components.PickerField
+import com.nearmeet.ui.components.bauhausShadow
 import com.nearmeet.util.LocationHelper
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -86,6 +88,7 @@ fun CreateMeetupScreen(
     var selectedCategories by rememberSaveable { mutableStateOf(Categories.labelsFor(existing?.tags).take(MAX_CATEGORIES)) }
     var venueName by rememberSaveable { mutableStateOf(existing?.venue_name ?: "") }
     var maxGuests by rememberSaveable { mutableStateOf(existing?.capacity?.toString() ?: "") }
+    var requiresApproval by rememberSaveable { mutableStateOf(existing?.requiresApproval ?: false) }
     val alreadyGoing = existing?.attendees_count ?: 0
     val capacity: Int? = maxGuests.toIntOrNull()?.takeIf { it > 0 }
     val capacityError: String? = when {
@@ -95,18 +98,15 @@ fun CreateMeetupScreen(
         else -> null
     }
     var instantMinutes by rememberSaveable { mutableStateOf(60) }
-    // DatePicker works in UTC midnights; the hour/minute are local wall-clock time.
     var plannedDateUtc by rememberSaveable { mutableStateOf(existingStart?.let(::localDayAsUtcMidnight)) }
     var plannedHour by rememberSaveable { mutableStateOf(existingStart?.let { Calendar.getInstance().apply { timeInMillis = it }.get(Calendar.HOUR_OF_DAY) }) }
     var plannedMinute by rememberSaveable { mutableStateOf(existingStart?.let { Calendar.getInstance().apply { timeInMillis = it }.get(Calendar.MINUTE) } ?: 0) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showMapPicker by remember { mutableStateOf(false) }
-    // Spot chosen on the map; when unset, the meetup is pinned at the host's current location.
     var pickedLat by rememberSaveable { mutableStateOf(existing?.latitude) }
     var pickedLng by rememberSaveable { mutableStateOf(existing?.longitude) }
     var pickedName by rememberSaveable { mutableStateOf(existing?.address) }
-    // Cover photo: newly picked bytes (already compressed), or a request to drop the existing one.
     var newImage by remember { mutableStateOf<ByteArray?>(null) }
     var removeExistingImage by rememberSaveable { mutableStateOf(false) }
     var processingImage by remember { mutableStateOf(false) }
@@ -117,8 +117,8 @@ fun CreateMeetupScreen(
 
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val outline = MaterialTheme.colorScheme.outline
 
-    // Android's photo picker: no storage permission needed.
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         coroutineScope.launch {
@@ -161,10 +161,8 @@ fun CreateMeetupScreen(
 
     var aiWriting by remember { mutableStateOf(false) }
 
-    /** Drafts (or polishes) the description with Claude, and suggests categories if none are picked. */
     fun writeWithAi() {
         if (title.trim().length < TITLE_MIN) {
-            // Just a hint: don't switch on form validation (it would flag the empty description).
             coroutineScope.launch { snackbarHostState.showSnackbar("Add a title first, then AI can write the rest.") }
             return
         }
@@ -217,6 +215,7 @@ fun CreateMeetupScreen(
             tags = selectedCategories.map(Categories::tagFor),
             venue_name = venueName.trim().ifBlank { null },
             capacity = capacity,
+            requiresApproval = requiresApproval,
             address = (if (pickedSpot != null) pickedName else locationName)
                 ?.takeIf { it.isNotBlank() && !it.startsWith("Locating") && !it.startsWith("Location") },
         )
@@ -226,7 +225,6 @@ fun CreateMeetupScreen(
                 if (existing == null) {
                     val result = FirebaseRepository.createEvent(request, newImage)
                     if (!result.photoSaved) snackbarHostState.showSnackbar("Meetup published, but the photo couldn't be uploaded.")
-                    // A Toast, because this screen closes right away.
                     if (result.queued) Toast.makeText(context, "You're offline. Your meetup is saved and will go live when you reconnect.", Toast.LENGTH_LONG).show()
                     onMeetupCreated()
                 } else {
@@ -254,8 +252,9 @@ fun CreateMeetupScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+            Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -264,47 +263,62 @@ fun CreateMeetupScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconButton(onClick = onBack, enabled = !isPublishing) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            shape = RoundedCornerShape(2.dp),
+                            border = BorderStroke(2.dp, outline),
+                            modifier = Modifier.size(40.dp).clickable(enabled = !isPublishing, onClick = onBack)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = "Back", modifier = Modifier.size(20.dp))
+                            }
                         }
                         Text(
-                            text = if (isEdit) "Edit Meetup" else "Create Meetup",
-                            style = MaterialTheme.typography.headlineSmall,
+                            text = if (isEdit) "EDIT MEETUP" else "CREATE MEETUP",
+                            style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Black
                         )
                     }
-                    Avatar(name = FirebaseRepository.currentUserName, size = 34.dp)
+                    Avatar(name = FirebaseRepository.currentUserName, size = 36.dp)
                 }
+                HorizontalDivider(thickness = 2.dp, color = outline)
             }
         },
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+                HorizontalDivider(thickness = 2.dp, color = outline)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding()
                         .padding(16.dp)
+                        .padding(end = 4.dp, bottom = 4.dp)
                 ) {
                     Button(
                         onClick = { publish() },
-                        colors = ButtonDefaults.buttonColors(containerColor = ElectricIndigo),
-                        shape = RoundedCornerShape(9999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BauhausYellow,
+                            contentColor = BauhausBlack
+                        ),
+                        border = BorderStroke(2.dp, outline),
+                        shape = RoundedCornerShape(2.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp),
+                            .height(50.dp)
+                            .bauhausShadow(4.dp, outline, 2.dp),
                         enabled = !isPublishing && !processingImage && meetupSpot != null
                     ) {
                         if (isPublishing) {
-                            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                            CircularProgressIndicator(color = BauhausBlack, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                         } else {
                             Text(
-                                if (isEdit) "Save Changes" else "Publish Meetup",
+                                if (isEdit) "SAVE CHANGES" else "PUBLISH MEETUP",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
+                                color = BauhausBlack,
+                                fontWeight = FontWeight.Black
                             )
                         }
                     }
@@ -320,50 +334,76 @@ fun CreateMeetupScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PulsingDot(color = ElectricIndigo)
-                Text(if (isEdit) "EDITING" else "NEW MEETUP", style = MaterialTheme.typography.labelSmall, color = OutlineLight, fontWeight = FontWeight.Bold)
+            Surface(
+                color = BauhausBlack,
+                shape = RoundedCornerShape(2.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PulsingDot(color = BauhausYellow)
+                    Text(
+                        if (isEdit) "EDITING MEETUP" else "NEW MEETUP",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Black
+                    )
+                }
             }
 
             // Cover photo
             val showExistingImage = existing?.hasImage == true && !removeExistingImage && newImage == null
             val hasAnyImage = newImage != null || showExistingImage
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(170.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                    .clickable(enabled = !processingImage) {
-                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                when {
-                    newImage != null -> ImageBytesPreview(newImage!!, Modifier.fillMaxSize())
-                    showExistingImage -> EventCoverImage(existing!!, Modifier.fillMaxSize())
-                }
-                if (processingImage) {
-                    CircularProgressIndicator(color = ElectricIndigo)
-                } else if (!hasAnyImage) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = ElectricIndigo, modifier = Modifier.size(36.dp))
-                        Text("Add a cover photo (optional)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Meetups with a photo get noticed more", style = MaterialTheme.typography.bodySmall, color = OutlineLight)
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        PhotoAction(Icons.Default.Edit, "Change photo") {
+            Box(modifier = Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(170.dp)
+                        .bauhausShadow(4.dp, outline, 4.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(4.dp))
+                        .border(2.dp, outline, RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable(enabled = !processingImage) {
                             photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    when {
+                        newImage != null -> ImageBytesPreview(newImage!!, Modifier.fillMaxSize())
+                        showExistingImage -> EventCoverImage(existing!!, Modifier.fillMaxSize())
+                    }
+                    if (processingImage) {
+                        CircularProgressIndicator(color = outline)
+                    } else if (!hasAnyImage) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .background(BauhausYellow, RoundedCornerShape(2.dp))
+                                    .border(2.dp, outline, RoundedCornerShape(2.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = BauhausBlack, modifier = Modifier.size(24.dp))
+                            }
+                            Text("ADD A COVER PHOTO (OPTIONAL)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Black)
+                            Text("Meetups with a photo get noticed more", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        PhotoAction(Icons.Default.Delete, "Remove photo") {
-                            newImage = null
-                            removeExistingImage = true
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PhotoAction(Icons.Default.Edit, "Change photo") {
+                                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }
+                            PhotoAction(Icons.Default.Delete, "Remove photo") {
+                                newImage = null
+                                removeExistingImage = true
+                            }
                         }
                     }
                 }
@@ -412,7 +452,7 @@ fun CreateMeetupScreen(
                         }
                     }
                     startMillis?.let {
-                        Text("Starts ${DateUtils.friendly(Date(it))}", style = MaterialTheme.typography.bodySmall, color = OutlineLight)
+                        Text("Starts ${DateUtils.friendly(Date(it))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -447,7 +487,13 @@ fun CreateMeetupScreen(
                     isError = titleError != null,
                     supportingText = { Text(titleError ?: "${title.length}/$TITLE_MAX") },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(2.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        focusedBorderColor = outline,
+                        unfocusedBorderColor = outline
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -461,18 +507,29 @@ fun CreateMeetupScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SectionLabel("Description")
-                    TextButton(
-                        onClick = { writeWithAi() },
-                        enabled = !aiWriting && !isPublishing
+                    Surface(
+                        color = BauhausBlue,
+                        shape = RoundedCornerShape(2.dp),
+                        border = BorderStroke(2.dp, outline),
+                        modifier = Modifier.clickable(enabled = !aiWriting && !isPublishing) { writeWithAi() }
                     ) {
-                        if (aiWriting) {
-                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Writing…", fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (description.isBlank()) "Write with AI" else "Improve with AI", fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (aiWriting) {
+                                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                                Text("WRITING...", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Black)
+                            } else {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Text(
+                                    if (description.isBlank()) "WRITE WITH AI" else "IMPROVE WITH AI",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
                         }
                     }
                 }
@@ -483,7 +540,13 @@ fun CreateMeetupScreen(
                     isError = descriptionError != null,
                     supportingText = descriptionError?.let { { Text(it) } },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(2.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        focusedBorderColor = outline,
+                        unfocusedBorderColor = outline
+                    ),
                     minLines = 4,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -493,7 +556,7 @@ fun CreateMeetupScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     SectionLabel("Category & Vibe")
-                    Text("Pick up to $MAX_CATEGORIES", style = MaterialTheme.typography.bodySmall, color = OutlineLight)
+                    Text("PICK UP TO $MAX_CATEGORIES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -532,7 +595,7 @@ fun CreateMeetupScreen(
                 Text(
                     text = "Tap to move the pin to the exact meetup spot.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = OutlineLight
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -543,9 +606,15 @@ fun CreateMeetupScreen(
                     value = venueName,
                     onValueChange = { venueName = it.take(80) },
                     placeholder = { Text("e.g. Central Library steps") },
-                    leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null, tint = CoralSunset) },
+                    leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null, tint = BauhausRed) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(2.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        focusedBorderColor = outline,
+                        unfocusedBorderColor = outline
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -558,20 +627,62 @@ fun CreateMeetupScreen(
                     value = maxGuests,
                     onValueChange = { input -> maxGuests = input.filter(Char::isDigit).take(4) },
                     placeholder = { Text("No limit") },
-                    leadingIcon = { Icon(Icons.Default.Group, contentDescription = null, tint = ElectricIndigo) },
+                    leadingIcon = { Icon(Icons.Default.Group, contentDescription = null, tint = BauhausBlue) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = capacityError != null,
                     supportingText = {
                         Text(
                             capacityError
                                 ?: if (alreadyGoing > 0) "$alreadyGoing already going. Leave empty for no limit."
-                                   else "Leave empty for no limit."
+                                else "Leave empty for no limit."
                         )
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(2.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        focusedBorderColor = outline,
+                        unfocusedBorderColor = outline
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
+            }
+
+            // Ask to join: the host approves each guest, and the exact spot stays private until then.
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(2.dp),
+                border = BorderStroke(2.dp, outline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { requiresApproval = !requiresApproval }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(Icons.Default.HowToReg, contentDescription = null, tint = BauhausBlue)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Ask to join", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (requiresApproval)
+                                "You approve each guest. Others only see the rough area until you approve them."
+                            else "Anyone can RSVP straight away.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (existing != null && existing.requiresApproval && !requiresApproval) {
+                            Text(
+                                "Pending requests stay until you approve or decline them.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BauhausRed
+                            )
+                        }
+                    }
+                    Switch(checked = requiresApproval, onCheckedChange = { requiresApproval = it })
+                }
             }
         }
     }
@@ -613,9 +724,9 @@ fun CreateMeetupScreen(
                     plannedDateUtc = dateState.selectedDateMillis
                     showDatePicker = false
                     if (plannedHour == null) showTimePicker = true
-                }) { Text("OK") }
+                }) { Text("OK", fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("CANCEL", fontWeight = FontWeight.Bold) } }
         ) {
             DatePicker(state = dateState)
         }
@@ -629,16 +740,18 @@ fun CreateMeetupScreen(
         )
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
-            title = { Text("Start time") },
+            shape = RoundedCornerShape(4.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            title = { Text("START TIME", fontWeight = FontWeight.Black) },
             text = { TimePicker(state = timeState) },
             confirmButton = {
                 TextButton(onClick = {
                     plannedHour = timeState.hour
                     plannedMinute = timeState.minute
                     showTimePicker = false
-                }) { Text("OK") }
+                }) { Text("OK", fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("CANCEL", fontWeight = FontWeight.Bold) } }
         )
     }
 }
@@ -655,8 +768,8 @@ private fun MapPickerDialog(
     val context = LocalContext.current
     var center by remember { mutableStateOf(initial ?: userLocation) }
     var centerName by remember { mutableStateOf<String?>(null) }
+    val outline = MaterialTheme.colorScheme.outline
 
-    // Reverse-geocode the spot once the map settles (Android's on-device Geocoder: free, no key).
     LaunchedEffect(center) {
         val c = center ?: return@LaunchedEffect
         centerName = null
@@ -678,33 +791,29 @@ private fun MapPickerDialog(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 4.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
                     Row(
                         modifier = Modifier
                             .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "Cancel") }
                         Column {
-                            Text("Choose meetup spot", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("Drag the map to move the pin", style = MaterialTheme.typography.bodySmall, color = OutlineLight)
+                            Text("CHOOSE MEETUP SPOT", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+                            Text("Drag the map to move the pin", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    HorizontalDivider(thickness = 2.dp, color = outline)
                 }
 
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                    shadowElevation = 12.dp,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 ) {
+                    HorizontalDivider(thickness = 2.dp, color = outline)
                     Column(
                         modifier = Modifier
                             .navigationBarsPadding()
@@ -712,25 +821,30 @@ private fun MapPickerDialog(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = centerName ?: center?.let { "%.5f, %.5f".format(it.latitude, it.longitude) } ?: "Move the map to a spot",
-                            style = MaterialTheme.typography.titleMedium
+                            text = (centerName ?: center?.let { "%.5f, %.5f".format(it.latitude, it.longitude) } ?: "Move the map to a spot").uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Black
                         )
-                        Button(
-                            onClick = { center?.let { onConfirm(it, centerName) } },
-                            enabled = center != null,
-                            colors = ButtonDefaults.buttonColors(containerColor = ElectricIndigo),
-                            shape = RoundedCornerShape(9999.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                        ) {
-                            Text("Use this spot", fontWeight = FontWeight.Bold)
+                        Box(modifier = Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp)) {
+                            Button(
+                                onClick = { center?.let { onConfirm(it, centerName) } },
+                                enabled = center != null,
+                                colors = ButtonDefaults.buttonColors(containerColor = BauhausYellow, contentColor = BauhausBlack),
+                                border = BorderStroke(2.dp, outline),
+                                shape = RoundedCornerShape(2.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .bauhausShadow(3.dp, outline, 2.dp)
+                            ) {
+                                Text("USE THIS SPOT", fontWeight = FontWeight.Black)
+                            }
                         }
                         if (onUseMyLocation != null) {
                             TextButton(onClick = onUseMyLocation, modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.MyLocation, contentDescription = null, tint = BauhausBlue, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Use my current location instead")
+                                Text("USE MY CURRENT LOCATION INSTEAD", fontWeight = FontWeight.Bold, color = BauhausBlue)
                             }
                         }
                     }
@@ -742,9 +856,14 @@ private fun MapPickerDialog(
 
 @Composable
 private fun PhotoAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Surface(color = Color.Black.copy(alpha = 0.6f), shape = CircleShape, modifier = Modifier.size(40.dp).clickable(onClick = onClick)) {
+    Surface(
+        color = BauhausBlack,
+        shape = RoundedCornerShape(2.dp),
+        border = BorderStroke(1.5.dp, Color.White),
+        modifier = Modifier.size(38.dp).clickable(onClick = onClick)
+    ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -758,55 +877,69 @@ private fun ModeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = if (selected) ElectricIndigo else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(16.dp),
-        modifier = modifier.clickable(onClick = onClick)
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(if (selected) Color.White.copy(alpha = 0.2f) else SurfaceContainerHighLight),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = if (selected) Color.White else OnSurfaceLight, modifier = Modifier.size(18.dp))
+    val outline = MaterialTheme.colorScheme.outline
+    Box(modifier = modifier.padding(end = if (selected) 3.dp else 0.dp, bottom = if (selected) 3.dp else 0.dp)) {
+        Surface(
+            color = if (selected) BauhausYellow else MaterialTheme.colorScheme.surfaceContainerLowest,
+            shape = RoundedCornerShape(4.dp),
+            border = BorderStroke(2.dp, outline),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (selected) Modifier.bauhausShadow(3.dp, outline, 4.dp) else Modifier)
+                .clickable(onClick = onClick)
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .background(if (selected) BauhausBlack else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(2.dp))
+                        .border(1.5.dp, outline, RoundedCornerShape(2.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = if (selected) BauhausYellow else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Text(
+                    text = title.uppercase(),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (selected) BauhausBlack else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Black
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (selected) BauhausBlack else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (selected) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
 
 @Composable
 private fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
+    val outline = MaterialTheme.colorScheme.outline
     Surface(
         color = when {
-            selected -> ElectricIndigo
-            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.6f else 0.3f)
+            selected -> BauhausBlack
+            else -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (enabled) 1f else 0.45f)
         },
-        shape = RoundedCornerShape(9999.dp),
+        shape = RoundedCornerShape(2.dp),
+        border = BorderStroke(2.dp, if (enabled || selected) outline else MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.clickable(enabled = enabled, onClick = onClick)
     ) {
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
             color = when {
                 selected -> Color.White
                 enabled -> MaterialTheme.colorScheme.onSurface
-                else -> OutlineLight
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
             },
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
         )
     }
@@ -814,7 +947,7 @@ private fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit, en
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+    Text(text.uppercase(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Black)
 }
 
 @Composable

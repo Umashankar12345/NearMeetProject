@@ -1,6 +1,8 @@
 package com.nearmeet.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -58,7 +61,9 @@ fun ProfileScreen(
     var displayName by remember { mutableStateOf(FirebaseRepository.currentUserName) }
     var showRename by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
+    var showBlocked by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val outline = MaterialTheme.colorScheme.outline
 
     fun load() {
         scope.launch {
@@ -101,33 +106,70 @@ fun ProfileScreen(
         ) {
             // Header
             item {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Avatar(name = displayName, size = 64.dp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            FirebaseRepository.currentUser?.email ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OutlineLight
-                        )
-                    }
-                    IconButton(onClick = { showRename = true }) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit name")
-                    }
-                }
-            }
+                Box(modifier = Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = RoundedCornerShape(4.dp),
+                        border = BorderStroke(2.dp, outline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bauhausShadow(4.dp, outline, 4.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Avatar(name = displayName, size = 60.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(displayName.uppercase(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                                    Text(
+                                        FirebaseRepository.currentUser?.email ?: "",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = BauhausBlue,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    shape = RoundedCornerShape(2.dp),
+                                    border = BorderStroke(2.dp, outline),
+                                    modifier = Modifier.size(38.dp).clickable { showRename = true }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Edit, contentDescription = "Edit name", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
 
-            // Stats
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile(
-                        "Hosting",
-                        hosted.count { !it.hasEnded() },
-                        "upcoming",
-                        Modifier.weight(1f)
-                    )
-                    StatTile("Going", going.count { !it.hasEnded() }, "upcoming", Modifier.weight(1f))
-                    StatTile("Hosted", hosted.size, "all time", Modifier.weight(1f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                StatTile(
+                                    label = "Hosting",
+                                    value = hosted.count { !it.hasEnded() },
+                                    caption = "upcoming",
+                                    bg = BauhausYellow,
+                                    fg = BauhausBlack,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                StatTile(
+                                    label = "Going",
+                                    value = going.count { !it.hasEnded() },
+                                    caption = "upcoming",
+                                    bg = BauhausBlue,
+                                    fg = Color.White,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                StatTile(
+                                    label = "Hosted",
+                                    value = hosted.size,
+                                    caption = "all time",
+                                    bg = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    fg = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -142,7 +184,7 @@ fun ProfileScreen(
             when {
                 loading && list.isEmpty() -> item {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = ElectricIndigo)
+                        CircularProgressIndicator(color = outline)
                     }
                 }
                 error != null && list.isEmpty() -> item {
@@ -184,7 +226,7 @@ fun ProfileScreen(
             if (past.isNotEmpty()) {
                 item { SectionTitle("Past") }
                 items(past, key = { "p_" + it._id }) { e ->
-                    NearMeetEventCard(event = e, onClick = { onNavigateToDetail(e) }, modifier = Modifier.alpha(0.6f))
+                    NearMeetEventCard(event = e, onClick = { onNavigateToDetail(e) }, modifier = Modifier.alpha(0.65f))
                 }
             }
 
@@ -192,20 +234,65 @@ fun ProfileScreen(
             item {
                 Column(
                     modifier = Modifier.padding(top = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     SectionTitle("Account")
-                    OutlinedButton(
-                        onClick = onSignOutClick,
-                        shape = RoundedCornerShape(9999.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Log out")
+                    Box(modifier = Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp)) {
+                        OutlinedButton(
+                            onClick = { showBlocked = true },
+                            border = BorderStroke(2.dp, outline),
+                            shape = RoundedCornerShape(2.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .bauhausShadow(3.dp, outline, 2.dp)
+                        ) {
+                            Icon(Icons.Default.Block, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("BLOCKED PEOPLE", fontWeight = FontWeight.Black)
+                        }
                     }
-                    TextButton(onClick = { showDelete = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Delete account", color = MaterialTheme.colorScheme.error)
+                    Box(modifier = Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp)) {
+                        OutlinedButton(
+                            onClick = onSignOutClick,
+                            border = BorderStroke(2.dp, outline),
+                            shape = RoundedCornerShape(2.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .bauhausShadow(3.dp, outline, 2.dp)
+                        ) {
+                            Icon(Icons.Default.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("LOG OUT", fontWeight = FontWeight.Black)
+                        }
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().padding(end = 4.dp, bottom = 4.dp)) {
+                        Button(
+                            onClick = { showDelete = true },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BauhausRed,
+                                contentColor = Color.White
+                            ),
+                            border = BorderStroke(2.dp, outline),
+                            shape = RoundedCornerShape(2.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .bauhausShadow(4.dp, outline, 2.dp)
+                        ) {
+                            Icon(Icons.Default.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("DELETE ACCOUNT", fontWeight = FontWeight.Black)
+                        }
                     }
                 }
             }
@@ -225,6 +312,13 @@ fun ProfileScreen(
         )
     }
 
+    if (showBlocked) {
+        BlockedUsersDialog(
+            onDismiss = { showBlocked = false },
+            onChanged = { onMessage("Unblocked. Pull to refresh the feed to see their meetups again.") }
+        )
+    }
+
     if (showDelete) {
         DeleteAccountDialog(
             hostedCount = hosted.size,
@@ -239,27 +333,35 @@ fun ProfileScreen(
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+    Text(text.uppercase(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
 }
 
 @Composable
-private fun StatTile(label: String, value: Int, caption: String, modifier: Modifier = Modifier) {
+private fun StatTile(
+    label: String,
+    value: Int,
+    caption: String,
+    bg: Color,
+    fg: Color,
+    modifier: Modifier = Modifier
+) {
+    val outline = MaterialTheme.colorScheme.outline
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(16.dp),
+        color = bg,
+        shape = RoundedCornerShape(2.dp),
+        border = BorderStroke(2.dp, outline),
         modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = OutlineLight)
-            Text("$value", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = ElectricIndigoDark)
-            Text(caption, style = MaterialTheme.typography.bodySmall, color = OutlineLight)
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.85f))
+            Text("$value", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = fg)
+            Text(caption, style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.8f))
         }
     }
 }
 
 @Composable
 private fun RenameDialog(current: String, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
-    // TextFieldValue so the cursor starts at the end of the current name, not before it.
     var field by remember { mutableStateOf(TextFieldValue(current, TextRange(current.length))) }
     val name = field.text
     var saving by remember { mutableStateOf(false) }
@@ -269,7 +371,9 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onSaved: (Strin
 
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text("Your name") },
+        shape = RoundedCornerShape(4.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        title = { Text("YOUR NAME", fontWeight = FontWeight.Black) },
         text = {
             OutlinedTextField(
                 value = field,
@@ -278,6 +382,7 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onSaved: (Strin
                 isError = error != null,
                 supportingText = { Text(error ?: "Shown on meetups you host and comments you post") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                shape = RoundedCornerShape(2.dp),
                 modifier = Modifier.fillMaxWidth()
             )
         },
@@ -299,9 +404,9 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onSaved: (Strin
                         }
                     }
                 }
-            ) { Text(if (saving) "Saving…" else "Save") }
+            ) { Text(if (saving) "SAVING..." else "SAVE", fontWeight = FontWeight.Bold, color = BauhausBlue) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text("CANCEL", fontWeight = FontWeight.Bold) } }
     )
 }
 
@@ -312,13 +417,14 @@ private fun DeleteAccountDialog(hostedCount: Int, onDismiss: () -> Unit, onDelet
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    // Google-only accounts have no password, so they re-confirm through Google's account chooser.
     val usesPassword = remember { FirebaseRepository.hasPassword }
 
     AlertDialog(
         onDismissRequest = { if (!deleting) onDismiss() },
+        shape = RoundedCornerShape(4.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-        title = { Text("Delete your account?") },
+        title = { Text("DELETE YOUR ACCOUNT?", fontWeight = FontWeight.Black) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -332,20 +438,21 @@ private fun DeleteAccountDialog(hostedCount: Int, onDismiss: () -> Unit, onDelet
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("Confirm with your password") },
+                        label = { Text("CONFIRM WITH YOUR PASSWORD", style = MaterialTheme.typography.labelSmall) },
                         singleLine = true,
                         enabled = !deleting,
                         isError = error != null,
                         supportingText = error?.let { { Text(it) } },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        shape = RoundedCornerShape(2.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
                     Text(
                         "You'll be asked to pick your Google account to confirm.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = OutlineLight
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
@@ -362,7 +469,7 @@ private fun DeleteAccountDialog(hostedCount: Int, onDismiss: () -> Unit, onDelet
                             val credential = if (usesPassword) {
                                 FirebaseRepository.passwordCredential(password)
                             } else {
-                                val token = GoogleSignInHelper.requestIdToken(context) ?: return@launch // chooser closed
+                                val token = GoogleSignInHelper.requestIdToken(context) ?: return@launch
                                 FirebaseRepository.googleCredential(token)
                             }
                             FirebaseRepository.deleteAccount(credential)
@@ -378,9 +485,9 @@ private fun DeleteAccountDialog(hostedCount: Int, onDismiss: () -> Unit, onDelet
                 }
             ) {
                 if (deleting) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                else Text("Delete forever", color = MaterialTheme.colorScheme.error)
+                else Text("DELETE FOREVER", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !deleting) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !deleting) { Text("CANCEL", fontWeight = FontWeight.Bold) } }
     )
 }

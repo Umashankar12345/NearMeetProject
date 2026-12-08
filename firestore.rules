@@ -13,6 +13,11 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
+    // Whether [owner] has blocked the person making this request.
+    function blockedBy(owner) {
+      return exists(/databases/$(database)/documents/users/$(owner)/blocked/$(request.auth.uid));
+    }
+
     // ── Users ───────────────────────────────────────────────────────────
     // Profiles hold the email address, so only their owner can read them. Other people's names
     // appear through the guest list (events/{id}/attendees), comments and events instead.
@@ -40,22 +45,61 @@ service cloud.firestore {
             && d.actorName is string && d.actorName.size() <= 60
             && (!('text' in d) || (d.text is string && d.text.size() <= 140));
         }
-        // RSVPs and comments may only notify the meetup's host.
+        // RSVPs, comments and join requests may only notify the meetup's host.
         function toHost() {
-          return request.resource.data.type in ['rsvp', 'comment'] && eventDoc().created_by_id == uid;
+          return request.resource.data.type in ['rsvp', 'comment', 'request'] && eventDoc().created_by_id == uid;
         }
-        // Changes and cancellations may only come from the host, to people who are going.
+        // Changes, cancellations and approvals may only come from the host, to people who are going.
         function fromHostToAttendee() {
-          return request.resource.data.type in ['updated', 'cancelled']
+          return request.resource.data.type in ['updated', 'cancelled', 'approved']
             && eventDoc().created_by_id == request.auth.uid
             && uid in eventDoc().attendees;
         }
+        // "Not accepted" goes to someone with a pending request; "removed" to someone the host removed.
+        function fromHostToNonGuest() {
+          let t = request.resource.data.type;
+          return eventDoc().created_by_id == request.auth.uid
+            && ((t == 'declined'
+                  && exists(/databases/$(database)/documents/events/$(request.resource.data.eventId)/requests/$(uid)))
+                || (t == 'removed' && uid in eventDoc().get('banned', [])));
+        }
 
         allow read, delete: if signedIn() && request.auth.uid == uid;
-        allow create: if signedIn() && wellFormed() && (toHost() || fromHostToAttendee());
+        allow create: if signedIn() && wellFormed() && !blockedBy(uid)
+          && (toHost() || fromHostToAttendee() || fromHostToNonGuest());
         // The owner may only flip `read`.
         allow update: if signedIn() && request.auth.uid == uid && changed().hasOnly(['read']);
       }
+
+      // ── People this user blocked (doc id = their uid) ───────────────
+      // Private to the owner; other rules only check whether a doc exists (blockedBy).
+      match /blocked/{blockedId} {
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid
+          && blockedId != uid
+          && request.resource.data.keys().hasOnly(['name', 'blockedAt'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 60
+          && request.resource.data.blockedAt == request.time;
+      }
+    }
+
+    // ── Reports ─────────────────────────────────────────────────────────
+    // Write-only for the app: reviewed by the developer in the Firebase console.
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['kind', 'eventId', 'commentId', 'targetUserId', 'targetName',
+                                                 'content', 'reason', 'details', 'reporterId', 'createdAt'])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.kind in ['event', 'comment', 'user']
+        && request.resource.data.reason in ['spam', 'harassment', 'sexual', 'dangerous', 'fake', 'other']
+        && request.resource.data.eventId is string && request.resource.data.eventId.size() <= 64
+        && (!('commentId' in request.resource.data)
+            || (request.resource.data.commentId is string && request.resource.data.commentId.size() <= 64))
+        && request.resource.data.targetUserId is string && request.resource.data.targetUserId != request.auth.uid
+        && request.resource.data.targetName is string && request.resource.data.targetName.size() <= 60
+        && request.resource.data.content is string && request.resource.data.content.size() <= 2000
+        && request.resource.data.details is string && request.resource.data.details.size() <= 500
+        && request.resource.data.createdAt == request.time;
     }
 
     // ── Events ──────────────────────────────────────────────────────────
@@ -69,7 +113,17 @@ service cloud.firestore {
           && d.date_time is string
           && d.tags is list && d.tags.size() <= 5
           // Guest limit: 0 (or missing, on older meetups) = no limit.
-          && (!('capacity' in d) || (d.capacity is int && d.capacity >= 0 && d.capacity <= 1000));
+          && (!('capacity' in d) || (d.capacity is int && d.capacity >= 0 && d.capacity <= 1000))
+          && (!('requires_approval' in d) || d.requires_approval is bool);
+      }
+
+      function needsApproval(d) {
+        return d.get('requires_approval', false) == true;
+      }
+
+      // People the host removed from this meetup; they can't RSVP or ask to join again.
+      function isBanned(d, who) {
+        return who in d.get('banned', []);
       }
 
       // Max guests for this meetup; 0 = no limit.
@@ -96,10 +150,49 @@ service cloud.firestore {
           // Join (never as the host of this meetup) or leave.
           && ((after.difference(before) == me && before.difference(after).size() == 0
                 && resource.data.created_by_id != request.auth.uid
+                // Not on "Ask to join" meetups (the host adds you), and not if the host removed you.
+                && !needsApproval(resource.data)
+                && !isBanned(resource.data, request.auth.uid)
+                && !blockedBy(resource.data.created_by_id)
                 // Only while there's a free spot.
                 && (capacityOf(resource.data) == 0 || after.size() <= capacityOf(resource.data)))
               || (before.difference(after) == me && after.difference(before).size() == 0))
           && hypeMovedBy(-3, 3);
+      }
+
+      // The host approves a join request: exactly one person, appended last, who has a pending request.
+      function isHostApproval() {
+        let list = request.resource.data.attendees;
+        let before = resource.data.attendees.toSet();
+        let after = list.toSet();
+        let newcomer = list[list.size() - 1];
+        return resource.data.created_by_id == request.auth.uid
+          && changed().hasOnly(['attendees', 'attendees_count', 'hype_index'])
+          && list.size() == after.size()
+          && request.resource.data.attendees_count == list.size()
+          && before.difference(after).size() == 0
+          && after.difference(before) == [newcomer].toSet()
+          && newcomer != request.auth.uid
+          && !isBanned(resource.data, newcomer)
+          && exists(/databases/$(database)/documents/events/$(eventId)/requests/$(newcomer))
+          && (capacityOf(resource.data) == 0 || list.size() <= capacityOf(resource.data))
+          && hypeMovedBy(0, 3);
+      }
+
+      // The host removes one guest, who is added to `banned` at the same time.
+      function isHostRemoval() {
+        let before = resource.data.attendees.toSet();
+        let after = request.resource.data.attendees.toSet();
+        let gone = before.difference(after);
+        return resource.data.created_by_id == request.auth.uid
+          && changed().hasOnly(['attendees', 'attendees_count', 'hype_index', 'banned'])
+          && request.resource.data.attendees.size() == after.size()
+          && request.resource.data.attendees_count == request.resource.data.attendees.size()
+          && gone.size() == 1
+          && after.difference(before).size() == 0
+          && request.resource.data.banned is list
+          && request.resource.data.banned.toSet() == resource.data.get('banned', []).toSet().union(gone)
+          && hypeMovedBy(-3, 0);
       }
 
       // Posting a comment bumps hype by one point (zero once it's at the 100 cap).
@@ -113,7 +206,7 @@ service cloud.firestore {
       function isHostEdit() {
         return resource.data.created_by_id == request.auth.uid
           && !changed().hasAny(['created_by_id', 'attendees', 'attendees_count', 'hype_index',
-                                'trending_badge', 'createdAt', 'id'])
+                                'trending_badge', 'createdAt', 'id', 'banned'])
           && validContent(request.resource.data)
           // The limit can't drop below the people already going.
           && (capacityOf(request.resource.data) == 0
@@ -128,9 +221,11 @@ service cloud.firestore {
         && validContent(request.resource.data)
         && request.resource.data.attendees == []
         && request.resource.data.attendees_count == 0
-        && request.resource.data.hype_index == 0;
+        && request.resource.data.hype_index == 0
+        && !('banned' in request.resource.data);
 
-      allow update: if signedIn() && (isRsvpToggle() || isCommentBump() || isHostEdit());
+      allow update: if signedIn()
+        && (isRsvpToggle() || isCommentBump() || isHostEdit() || isHostApproval() || isHostRemoval());
 
       allow delete: if signedIn() && resource.data.created_by_id == request.auth.uid;
 
@@ -147,6 +242,7 @@ service cloud.firestore {
         allow read: if signedIn();
         allow create: if signedIn()
           && exists(/databases/$(database)/documents/events/$(eventId))
+          && !blockedBy(get(/databases/$(database)/documents/events/$(eventId)).data.created_by_id)
           && request.resource.data.keys().hasOnly(['text', 'userId', 'userName', 'createdAt'])
           && request.resource.data.userId == request.auth.uid
           && validText(request.resource.data)
@@ -170,9 +266,13 @@ service cloud.firestore {
         }
 
         allow read: if signedIn();
-        // Only yourself, and only while the RSVP that adds you to the attendee list is committed with it.
-        allow create: if signedIn() && attendeeId == request.auth.uid
-          && request.auth.uid in eventAfter().attendees
+        // Yourself, while the RSVP that adds you to the attendee list is committed with it; or the
+        // host, for someone they're approving (who has a pending request) in the same transaction.
+        allow create: if signedIn()
+          && attendeeId in eventAfter().attendees
+          && (attendeeId == request.auth.uid
+              || (isHostOfThisEvent()
+                  && exists(/databases/$(database)/documents/events/$(eventId)/requests/$(attendeeId))))
           && request.resource.data.keys().hasOnly(['name', 'joinedAt'])
           && request.resource.data.name is string && request.resource.data.name.size() <= 60
           && request.resource.data.joinedAt == request.time;
@@ -183,6 +283,42 @@ service cloud.firestore {
                 || !(request.auth.uid in eventAfter().attendees)))
           || isHostOfThisEvent()
         );
+      }
+
+      // ── Join requests ("Ask to join" meetups) ─────────────────────────
+      // Doc id = the requester's uid. Only they and the host can see it.
+      match /requests/{requesterId} {
+        function eventNow() {
+          return get(/databases/$(database)/documents/events/$(eventId)).data;
+        }
+
+        allow read: if signedIn() && (requesterId == request.auth.uid || isHostOfThisEvent());
+        allow create: if signedIn() && requesterId == request.auth.uid
+          && needsApproval(eventNow())
+          && eventNow().created_by_id != request.auth.uid
+          && !(request.auth.uid in eventNow().attendees)
+          && !isBanned(eventNow(), request.auth.uid)
+          && !blockedBy(eventNow().created_by_id)
+          && request.resource.data.keys().hasOnly(['name', 'requestedAt'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 60
+          && request.resource.data.requestedAt == request.time;
+        // The requester withdraws it, or the host approves/declines it.
+        allow delete: if signedIn() && (requesterId == request.auth.uid || isHostOfThisEvent());
+      }
+
+      // ── Exact spot of an "Ask to join" meetup ─────────────────────────
+      // The event itself only shows a rough (~1 km) point; this holds the real one.
+      match /private/{docId} {
+        allow read: if signedIn() && (isHostOfThisEvent()
+          || request.auth.uid in get(/databases/$(database)/documents/events/$(eventId)).data.attendees);
+        // Written with the event (create: same batch, so check the event as it will be) or later by the host.
+        allow create, update: if signedIn() && docId == 'spot'
+          && getAfter(/databases/$(database)/documents/events/$(eventId)).data.created_by_id == request.auth.uid
+          && request.resource.data.keys().hasOnly(['latitude', 'longitude', 'venue_name', 'address'])
+          && request.resource.data.latitude is number && request.resource.data.longitude is number
+          && request.resource.data.venue_name is string && request.resource.data.venue_name.size() <= 80
+          && request.resource.data.address is string && request.resource.data.address.size() <= 200;
+        allow delete: if signedIn() && isHostOfThisEvent();
       }
     }
 

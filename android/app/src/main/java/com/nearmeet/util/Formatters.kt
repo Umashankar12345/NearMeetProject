@@ -69,6 +69,17 @@ object DateUtils {
         return "$day · ${time(date)}"
     }
 
+    /** "just now", "5m ago", "3h ago", "2d ago". */
+    fun relative(millis: Long, now: Long = System.currentTimeMillis()): String {
+        val mins = (now - millis).coerceAtLeast(0) / 60_000
+        return when {
+            mins < 1 -> "just now"
+            mins < 60 -> "${mins}m ago"
+            mins < 1440 -> "${mins / 60}h ago"
+            else -> "${mins / 1440}d ago"
+        }
+    }
+
     /** True when [date] falls on the coming (or current) Saturday/Sunday. */
     fun isThisWeekend(date: Date, now: Date = Date()): Boolean {
         val start = Calendar.getInstance().apply {

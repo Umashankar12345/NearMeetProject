@@ -19,6 +19,15 @@ data class Event(
     val hype_index: Int = 0,
     val distance_m: Double? = null,
     val capacity: Int? = null,
+    /** "Ask to join": people request, the host approves. The exact spot is shared only after approval. */
+    val requiresApproval: Boolean = false,
+    /**
+     * Whether [location], [venue_name] and [address] are the exact spot. False on approval-only
+     * meetups for people who aren't the host or an approved guest: they see a nearby point (~1 km).
+     */
+    val exactLocation: Boolean = true,
+    /** The host removed the current user from this meetup: they can't RSVP or ask again. */
+    val removedMe: Boolean = false,
 ) {
     val isFull: Boolean get() = capacity != null && attendees_count >= capacity
     val spotsLeft: Int? get() = capacity?.let { (it - attendees_count).coerceAtLeast(0) }
@@ -74,7 +83,28 @@ data class EventCreateRequest(
     val address: String? = null,
     /** Max guests; null = no limit. */
     val capacity: Int? = null,
+    val requiresApproval: Boolean = false,
 )
+
+/** Someone asking to join an approval-only meetup (`events/{id}/requests/{uid}`). */
+data class JoinRequest(
+    val userId: String,
+    val name: String,
+    val requestedAtMillis: Long,
+)
+
+/** Someone the current user blocked (`users/{me}/blocked/{userId}`). */
+data class BlockedUser(val userId: String, val name: String)
+
+/** Why something is reported. [code] is what's stored (and checked by firestore.rules). */
+enum class ReportReason(val code: String, val label: String) {
+    SPAM("spam", "Spam or scam"),
+    HARASSMENT("harassment", "Harassment, bullying or hate"),
+    SEXUAL("sexual", "Sexual or violent content"),
+    DANGEROUS("dangerous", "Dangerous or illegal activity"),
+    FAKE("fake", "Fake or misleading meetup"),
+    OTHER("other", "Something else"),
+}
 
 data class Comment(
     val _id: String,
@@ -88,7 +118,7 @@ data class Comment(
 /** An entry in a user's notification inbox (`users/{uid}/notifications`). */
 data class AppNotification(
     val id: String,
-    /** "rsvp" | "comment" | "updated" | "cancelled" */
+    /** "rsvp" | "comment" | "updated" | "cancelled" | "request" | "approved" | "declined" | "removed" */
     val type: String,
     val eventId: String,
     val eventTitle: String,
@@ -96,6 +126,8 @@ data class AppNotification(
     val text: String?,
     val createdAtMillis: Long,
     val read: Boolean,
+    /** Who caused it (used to hide notices from people you've blocked). */
+    val actorId: String = "",
 ) {
     val title: String
         get() = when (type) {
@@ -103,6 +135,10 @@ data class AppNotification(
             "comment" -> "$actorName commented on your meetup"
             "updated" -> "Meetup updated: $eventTitle"
             "cancelled" -> "Meetup cancelled: $eventTitle"
+            "request" -> "$actorName asked to join your meetup"
+            "approved" -> "You're in: $eventTitle"
+            "declined" -> "Request not accepted: $eventTitle"
+            "removed" -> "Removed from: $eventTitle"
             else -> eventTitle
         }
 
@@ -112,6 +148,10 @@ data class AppNotification(
             "comment" -> "\"${text.orEmpty()}\" · $eventTitle"
             "updated" -> text ?: "The host changed the details."
             "cancelled" -> "The host cancelled this meetup."
+            "request" -> "$eventTitle · Tap to approve or decline."
+            "approved" -> "$actorName approved your request. The exact spot is now visible."
+            "declined" -> "The host couldn't fit you in this time."
+            "removed" -> "The host removed you from the guest list."
             else -> text.orEmpty()
         }
 }

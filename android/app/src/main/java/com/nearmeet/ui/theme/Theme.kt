@@ -8,54 +8,68 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val LightColorScheme = lightColorScheme(
-    primary = ElectricIndigoDark,
+    primary = BauhausBlack,
     onPrimary = Color.White,
-    primaryContainer = ElectricIndigo,
-    onPrimaryContainer = Color.White,
-    secondary = CoralSunsetDark,
+    primaryContainer = BauhausYellow,
+    onPrimaryContainer = BauhausBlack,
+    secondary = BauhausRed,
     onSecondary = Color.White,
-    secondaryContainer = CoralSunset,
-    onSecondaryContainer = Color.White,
-    tertiary = AmberGoldDark,
+    secondaryContainer = BauhausRedContainer,
+    onSecondaryContainer = BauhausBlack,
+    tertiary = BauhausBlue,
     onTertiary = Color.White,
-    tertiaryContainer = AmberGold,
-    onTertiaryContainer = Color.White,
+    tertiaryContainer = BauhausBlueContainer,
+    onTertiaryContainer = BauhausBlack,
     background = SurfaceLight,
     onBackground = OnSurfaceLight,
     surface = SurfaceLight,
     onSurface = OnSurfaceLight,
     surfaceVariant = SurfaceContainerHighLight,
     onSurfaceVariant = OnSurfaceVariantLight,
-    outline = OutlineLight,
-    outlineVariant = OutlineVariantLight
+    surfaceContainerLowest = SurfaceContainerLowestLight,
+    surfaceContainerLow = SurfaceContainerLowLight,
+    surfaceContainer = SurfaceContainerLight,
+    surfaceContainerHigh = SurfaceContainerHighLight,
+    surfaceContainerHighest = SurfaceContainerHighestLight,
+    outline = BauhausBlack,
+    outlineVariant = OutlineVariantLight,
+    error = BauhausRedDark,
+    onError = Color.White
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = ElectricIndigo,
-    onPrimary = Color.White,
-    primaryContainer = ElectricIndigo,
-    onPrimaryContainer = Color.White,
-    secondary = CoralSunset,
+    primary = BauhausYellow,
+    onPrimary = BauhausBlack,
+    primaryContainer = BauhausYellow,
+    onPrimaryContainer = BauhausBlack,
+    secondary = BauhausRed,
     onSecondary = Color.White,
-    secondaryContainer = CoralSunsetDark,
-    onSecondaryContainer = Color.White,
-    tertiary = AmberGold,
+    secondaryContainer = BauhausRedContainer,
+    onSecondaryContainer = BauhausBlack,
+    tertiary = Color(0xFF3B82F6),
     onTertiary = Color.White,
-    tertiaryContainer = AmberGoldDark,
-    onTertiaryContainer = Color.White,
+    tertiaryContainer = BauhausBlueContainer,
+    onTertiaryContainer = BauhausBlack,
     background = SurfaceDark,
     onBackground = OnSurfaceDark,
     surface = SurfaceDark,
     onSurface = OnSurfaceDark,
     surfaceVariant = SurfaceContainerDark,
     onSurfaceVariant = OnSurfaceVariantDark,
-    outline = OutlineDark,
-    outlineVariant = OutlineVariantDark
+    surfaceContainerLowest = SurfaceContainerLowestDark,
+    surfaceContainerLow = SurfaceContainerLowDark,
+    surfaceContainer = SurfaceContainerDark,
+    surfaceContainerHigh = SurfaceContainerHighDark,
+    surfaceContainerHighest = SurfaceContainerHighestDark,
+    outline = BauhausPaper,
+    outlineVariant = OutlineVariantDark,
+    error = BauhausRed,
+    onError = Color.White
 )
 
 @Composable
 fun NearMeetTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme

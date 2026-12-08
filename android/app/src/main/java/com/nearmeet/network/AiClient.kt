@@ -134,6 +134,7 @@ Rules:
                     .put("going", e.attendees_count)
                     .apply { e.capacity?.let { put("max_guests", it).put("full", e.isFull) } }
                     .apply { e.distance_m?.let { put("distance_km", Math.round(it / 100.0) / 10.0) } }
+                    .apply { if (e.requiresApproval) put("ask_to_join", true) } // host approves; place shared after
             )
         }
         val prompt = """

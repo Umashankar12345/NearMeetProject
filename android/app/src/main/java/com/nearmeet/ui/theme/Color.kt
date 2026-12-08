@@ -2,41 +2,60 @@ package com.nearmeet.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Light Theme - Electric Social
-val ElectricIndigo = Color(0xFF4F46E5)
-val ElectricIndigoDark = Color(0xFF3525CD)
-val ElectricIndigoContainer = Color(0xFFDAD7FF)
+// Bauhaus Neo-Brutalist Palette
+val BauhausBlack = Color(0xFF1A1A1A)
+val BauhausYellow = Color(0xFFFFCC00)
+val BauhausYellowDark = Color(0xFFE6B800)
+val BauhausRed = Color(0xFFE63B2E)
+val BauhausRedDark = Color(0xFFCC0000)
+val BauhausRedContainer = Color(0xFFFFDAD6)
+val BauhausBlue = Color(0xFF0055FF)
+val BauhausBlueContainer = Color(0xFFD6E3FF)
 
-val CoralSunset = Color(0xFFFF5A5F)
-val CoralSunsetDark = Color(0xFFB52330)
-val CoralSunsetContainer = Color(0xFFFFDAD8)
+val BauhausPaper = Color(0xFFF5F0E8)
+val BauhausWhite = Color(0xFFFFFFFF)
+val BauhausSurfaceLow = Color(0xFFF2EDE5)
+val BauhausSurface = Color(0xFFEEE9E0)
+val BauhausSurfaceHigh = Color(0xFFE8E3DA)
+val BauhausSurfaceHighest = Color(0xFFE2DDD4)
+val BauhausMuted = Color(0xFF4A4A4A)
+val BauhausDivider = Color(0xFFD0CBC3)
 
-val AmberGold = Color(0xFFF59E0B)
-val AmberGoldDark = Color(0xFF684000)
-val AmberGoldContainer = Color(0xFFFFDDB8)
+// Theme color tokens mapped to Bauhaus palette
+val ElectricIndigo = BauhausBlue
+val ElectricIndigoDark = BauhausBlack
+val ElectricIndigoContainer = BauhausBlueContainer
 
-// Neutral & Surface Light
-val SurfaceLight = Color(0xFFFAF8FF)
-val SurfaceContainerLowestLight = Color(0xFFFFFFFF)
-val SurfaceContainerLowLight = Color(0xFFF2F3FF)
-val SurfaceContainerLight = Color(0xFFEAEDFF)
-val SurfaceContainerHighLight = Color(0xFFE2E7FF)
-val SurfaceContainerHighestLight = Color(0xFFDAE2FD)
+val CoralSunset = BauhausRed
+val CoralSunsetDark = BauhausRedDark
+val CoralSunsetContainer = BauhausRedContainer
 
-val OnSurfaceLight = Color(0xFF131B2E)
-val OnSurfaceVariantLight = Color(0xFF464555)
-val OutlineLight = Color(0xFF777587)
-val OutlineVariantLight = Color(0xFFC7C4D8)
+val AmberGold = BauhausYellow
+val AmberGoldDark = BauhausBlack
+val AmberGoldContainer = BauhausYellow
 
-// Neutral & Surface Dark
-val SurfaceDark = Color(0xFF0F172A)
-val SurfaceContainerLowestDark = Color(0xFF0A0F1D)
-val SurfaceContainerLowDark = Color(0xFF131D31)
-val SurfaceContainerDark = Color(0xFF1E293B)
-val SurfaceContainerHighDark = Color(0xFF28354D)
-val SurfaceContainerHighestDark = Color(0xFF334155)
+// Neutral & Surface Light (Bauhaus Aged Paper)
+val SurfaceLight = BauhausPaper
+val SurfaceContainerLowestLight = BauhausWhite
+val SurfaceContainerLowLight = BauhausSurfaceLow
+val SurfaceContainerLight = BauhausSurface
+val SurfaceContainerHighLight = BauhausSurfaceHigh
+val SurfaceContainerHighestLight = BauhausSurfaceHighest
 
-val OnSurfaceDark = Color(0xFFF8FAFC)
-val OnSurfaceVariantDark = Color(0xFF94A3B8)
-val OutlineDark = Color(0xFF64748B)
-val OutlineVariantDark = Color(0xFF334155)
+val OnSurfaceLight = BauhausBlack
+val OnSurfaceVariantLight = BauhausMuted
+val OutlineLight = BauhausMuted
+val OutlineVariantLight = BauhausDivider
+
+// Neutral & Surface Dark (High-contrast Bauhaus Dark)
+val SurfaceDark = Color(0xFF141414)
+val SurfaceContainerLowestDark = Color(0xFF1A1A1A)
+val SurfaceContainerLowDark = Color(0xFF202020)
+val SurfaceContainerDark = Color(0xFF262626)
+val SurfaceContainerHighDark = Color(0xFF303030)
+val SurfaceContainerHighestDark = Color(0xFF3A3A3A)
+
+val OnSurfaceDark = BauhausPaper
+val OnSurfaceVariantDark = Color(0xFFC8C2B8)
+val OutlineDark = BauhausPaper
+val OutlineVariantDark = Color(0xFF3A3A3A)

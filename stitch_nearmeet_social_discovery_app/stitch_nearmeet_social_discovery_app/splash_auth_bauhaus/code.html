@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_blank" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script><script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+          "tertiary-fixed-dim": "#a8c6ff",
+          "on-error-container": "#93000a",
+          "surface": "#f5f0e8",
+          "surface-bright": "#faf7f2",
+          "on-tertiary": "#ffffff",
+          "on-tertiary-fixed-variant": "#1a1a1a",
+          "on-tertiary-container": "#1a1a1a",
+          "on-background": "#1a1a1a",
+          "on-primary": "#ffffff",
+          "on-primary-fixed-variant": "#1a1a1a",
+          "primary-container": "#ffcc00",
+          "on-secondary-fixed-variant": "#1a1a1a",
+          "secondary-fixed": "#ffdad6",
+          "outline-variant": "#d0cbc3",
+          "on-secondary-container": "#1a1a1a",
+          "primary": "#1a1a1a",
+          "secondary-fixed-dim": "#ffb3ab",
+          "on-error": "#ffffff",
+          "tertiary": "#0055ff",
+          "error-container": "#ffdad6",
+          "secondary": "#e63b2e",
+          "surface-container-high": "#e8e3da",
+          "inverse-surface": "#1a1a1a",
+          "background": "#f5f0e8",
+          "surface-container-highest": "#e2ddd4",
+          "error": "#cc0000",
+          "primary-fixed-dim": "#e6b800",
+          "on-primary-container": "#1a1a1a",
+          "on-secondary-fixed": "#1a1a1a",
+          "on-surface-variant": "#4a4a4a",
+          "on-tertiary-fixed": "#1a1a1a",
+          "tertiary-container": "#d6e3ff",
+          "surface-container-lowest": "#ffffff",
+          "outline": "#1a1a1a",
+          "surface-container-low": "#f2ede5",
+          "inverse-on-surface": "#f5f0e8",
+          "on-secondary": "#1a1a1a",
+          "surface-dim": "#d6d1c9",
+          "surface-variant": "#e8e3da",
+          "primary-fixed": "#ffcc00",
+          "tertiary-fixed": "#d6e3ff",
+          "surface-tint": "#1a1a1a",
+          "secondary-container": "#ffdad6",
+          "inverse-primary": "#f5f0e8",
+          "on-primary-fixed": "#1a1a1a",
+          "surface-container": "#eee9e0",
+          "on-surface": "#1a1a1a"
+        },
+        "borderRadius": {
+          "DEFAULT": "0.125rem",
+          "lg": "0.25rem",
+          "xl": "0.5rem",
+          "full": "0.75rem"
+        },
+        "spacing": {},
+        "fontFamily": {
+          "headline": [
+            "Space Grotesk"
+          ],
+          "display": [
+            "Space Grotesk"
+          ],
+          "body": [
+            "Inter"
+          ],
+          "label": [
+            "Space Grotesk"
+          ]
+        },
+        "fontSize": {}
+      },
+    },
+  }
+</script></head><body class="bg-surface text-on-surface font-body text-[14px] pt-safe pb-safe flex flex-col"><main class="flex flex-col relative w-full bg-surface min-h-screen"><div class="flex flex-col w-full px-6 py-8">
+<div class="flex flex-col items-center text-center mb-6">
+<div class="w-20 h-20 bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_0px_#1a1a1a] flex items-center justify-center mb-5">
+<svg class="w-12 h-12" fill="none" viewbox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+<circle cx="24" cy="24" fill="#ffcc00" r="14" stroke="#1a1a1a" stroke-width="3"></circle>
+<rect fill="#e63b2e" height="24" stroke="#1a1a1a" stroke-width="3" width="24" x="28" y="28"></rect>
+<polygon fill="#0055ff" points="14,52 30,24 46,52" stroke="#1a1a1a" stroke-linejoin="miter" stroke-width="3"></polygon>
+</svg>
+</div>
+<span class="font-label text-xs font-bold tracking-[0.2em] uppercase text-on-surface-variant mb-1">NEARMEET</span>
+<h1 class="font-headline text-4xl font-bold uppercase tracking-tight text-on-surface leading-none" id="auth-headline">
+      WELCOME BACK
+    </h1>
+</div>
+<div class="grid grid-cols-2 bg-surface-container-high border-2 border-outline p-1 mb-6">
+<button class="py-2.5 font-label text-xs font-bold uppercase tracking-wider bg-primary-container text-on-primary-container border-2 border-outline transition-colors" id="tab-signin" onclick="setAuthMode('signin')" type="button">
+      Sign In
+    </button>
+<button class="py-2.5 font-label text-xs font-bold uppercase tracking-wider bg-transparent text-on-surface-variant border-2 border-transparent transition-colors" id="tab-signup" onclick="setAuthMode('signup')" type="button">
+      Create Account
+    </button>
+</div>
+<form class="flex flex-col gap-4" onsubmit="event.preventDefault();">
+<div class="flex flex-col gap-1.5">
+<label class="font-label text-xs font-bold uppercase tracking-wider text-on-surface" for="email">
+        Email
+      </label>
+<input class="w-full px-3.5 py-3 bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant/60 border-2 border-outline rounded-none focus:outline-none focus:bg-primary-container/20 font-body text-sm" id="email" placeholder="you@example.com" required="" type="email"/>
+</div>
+<div class="flex flex-col gap-1.5">
+<label class="font-label text-xs font-bold uppercase tracking-wider text-on-surface" for="password">
+        Password
+      </label>
+<div class="relative flex items-center">
+<input class="w-full pl-3.5 pr-11 py-3 bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant/60 border-2 border-outline rounded-none focus:outline-none focus:bg-primary-container/20 font-body text-sm" id="password" placeholder="••••••••" required="" type="password"/>
+<button aria-label="Toggle password visibility" class="absolute right-2.5 p-1 text-on-surface hover:text-tertiary transition-colors flex items-center justify-center" onclick="togglePassword()" type="button">
+<span class="material-symbols-outlined text-xl" id="password-icon">visibility</span>
+</button>
+</div>
+</div>
+<div class="flex justify-end -mt-1" id="forgot-wrapper">
+<a class="font-label text-xs font-bold uppercase tracking-wider text-tertiary hover:underline" href="#forgot">
+        FORGOT PASSWORD?
+      </a>
+</div>
+<button class="w-full mt-2 py-3.5 bg-secondary text-on-primary font-label text-sm font-bold uppercase tracking-widest border-2 border-outline shadow-[4px_4px_0px_0px_#1a1a1a] active:translate-x-[2px] active:translate-y-[2px] active:shadow-[2px_2px_0px_0px_#1a1a1a] transition-all" id="submit-btn" type="submit">
+      SIGN IN
+    </button>
+</form>
+<div class="flex items-center gap-3 my-6">
+<div class="h-0.5 flex-1 bg-outline"></div>
+<span class="font-label text-xs font-bold uppercase tracking-widest text-on-surface">OR</span>
+<div class="h-0.5 flex-1 bg-outline"></div>
+</div>
+<button class="w-full py-3.5 bg-surface-container-lowest text-on-surface font-label text-sm font-bold uppercase tracking-wider border-2 border-outline shadow-[4px_4px_0px_0px_#1a1a1a] active:translate-x-[2px] active:translate-y-[2px] active:shadow-[2px_2px_0px_0px_#1a1a1a] transition-all flex items-center justify-center gap-3" type="button">
+<svg class="w-5 h-5" viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+<path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#0055ff"></path>
+<path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#1a1a1a"></path>
+<path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#ffcc00"></path>
+<path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#e63b2e"></path>
+</svg>
+<span>Continue with Google</span>
+</button>
+</div>
+<script>
+  function togglePassword() {
+    const input = document.getElementById('password');
+    const icon = document.getElementById('password-icon');
+    if (input.type === 'password') {
+      input.type = 'text';
+      icon.textContent = 'visibility_off';
+    } else {
+      input.type = 'password';
+      icon.textContent = 'visibility';
+    }
+  }
+
+  function setAuthMode(mode) {
+    const tabSignin = document.getElementById('tab-signin');
+    const tabSignup = document.getElementById('tab-signup');
+    const headline = document.getElementById('auth-headline');
+    const submitBtn = document.getElementById('submit-btn');
+    const forgotWrapper = document.getElementById('forgot-wrapper');
+
+    if (mode === 'signin') {
+      tabSignin.className = 'py-2.5 font-label text-xs font-bold uppercase tracking-wider bg-primary-container text-on-primary-container border-2 border-outline transition-colors';
+      tabSignup.className = 'py-2.5 font-label text-xs font-bold uppercase tracking-wider bg-transparent text-on-surface-variant border-2 border-transparent transition-colors';
+      headline.textContent = 'WELCOME BACK';
+      submitBtn.textContent = 'SIGN IN';
+      forgotWrapper.classList.remove('hidden');
+    } else {
+      tabSignup.className = 'py-2.5 font-label text-xs font-bold uppercase tracking-wider bg-primary-container text-on-primary-container border-2 border-outline transition-colors';
+      tabSignin.className = 'py-2.5 font-label text-xs font-bold uppercase tracking-wider bg-transparent text-on-surface-variant border-2 border-transparent transition-colors';
+      headline.textContent = 'JOIN NEARMEET';
+      submitBtn.textContent = 'CREATE ACCOUNT';
+      forgotWrapper.classList.add('hidden');
+    }
+  }
+</script></main></body></html>

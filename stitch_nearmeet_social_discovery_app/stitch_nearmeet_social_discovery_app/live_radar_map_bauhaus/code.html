@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><title>NearMeet</title><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#f5f0e8;}body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script><script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+          "background": "#f5f0e8",
+          "secondary-fixed": "#ffdad6",
+          "on-primary-fixed": "#1a1a1a",
+          "surface": "#f5f0e8",
+          "on-secondary-fixed-variant": "#1a1a1a",
+          "on-error": "#ffffff",
+          "error": "#cc0000",
+          "inverse-surface": "#1a1a1a",
+          "surface-container-low": "#f2ede5",
+          "surface-container": "#eee9e0",
+          "secondary-fixed-dim": "#ffb3ab",
+          "surface-dim": "#d6d1c9",
+          "tertiary-fixed-dim": "#a8c6ff",
+          "surface-container-highest": "#e2ddd4",
+          "outline-variant": "#d0cbc3",
+          "surface-tint": "#1a1a1a",
+          "on-error-container": "#93000a",
+          "on-primary-fixed-variant": "#1a1a1a",
+          "on-background": "#1a1a1a",
+          "surface-variant": "#e8e3da",
+          "on-tertiary": "#ffffff",
+          "on-surface-variant": "#4a4a4a",
+          "on-primary": "#ffffff",
+          "outline": "#1a1a1a",
+          "surface-container-high": "#e8e3da",
+          "inverse-on-surface": "#f5f0e8",
+          "surface-bright": "#faf7f2",
+          "primary": "#1a1a1a",
+          "on-secondary-container": "#1a1a1a",
+          "secondary-container": "#ffdad6",
+          "on-primary-container": "#1a1a1a",
+          "primary-fixed": "#ffcc00",
+          "secondary": "#e63b2e",
+          "error-container": "#ffdad6",
+          "on-tertiary-fixed": "#1a1a1a",
+          "on-secondary-fixed": "#1a1a1a",
+          "on-surface": "#1a1a1a",
+          "on-secondary": "#1a1a1a",
+          "on-tertiary-container": "#1a1a1a",
+          "tertiary-fixed": "#d6e3ff",
+          "tertiary": "#0055ff",
+          "surface-container-lowest": "#ffffff",
+          "tertiary-container": "#d6e3ff",
+          "primary-fixed-dim": "#e6b800",
+          "inverse-primary": "#f5f0e8",
+          "primary-container": "#ffcc00",
+          "on-tertiary-fixed-variant": "#1a1a1a"
+        },
+        "borderRadius": {
+          "DEFAULT": "0.125rem",
+          "lg": "0.25rem",
+          "xl": "0.5rem",
+          "full": "0.75rem"
+        },
+        "spacing": {},
+        "fontFamily": {
+          "headline": [
+            "Space Grotesk"
+          ],
+          "display": [
+            "Space Grotesk"
+          ],
+          "body": [
+            "Inter"
+          ],
+          "label": [
+            "Space Grotesk"
+          ]
+        },
+        "fontSize": {}
+      },
+    },
+  }
+</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head><body class="bg-surface text-on-surface font-body text-sm flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface border-b-2 border-outline"><div class="h-16 px-4 flex items-center justify-between gap-2"><div class="flex items-center gap-2 shrink-0"><img alt="NearMeet Logo" class="h-8 w-8 object-cover rounded-[4px] border-2 border-outline" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAG01JVWis0DGG-q9WdjimSyTTFZk8FvgNCGZQ8xnicNOKArgPbFImOOfRZ5y_h57FV0xBkdviYEfNh64DU3dByKj_vkJytCXQiBtA-TsmKAsSIovVoPSEVItTnlS4tN5JtPl5bJPRZn3SPou3M25z2IBeOaFfcjVc9RzRSMS_fWSEBzW_ZXeFGZr_wh_mAUE5smSM5w4hNt0MxGgdSArjx0xlE8AQHH_asRIhvlA"/><span class="font-headline font-bold text-lg text-on-surface tracking-tight uppercase">NearMeet</span></div><button class="flex items-center gap-1 py-1 px-2.5 bg-surface-container-lowest hover:bg-surface-container rounded-[4px] border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] text-on-surface transition-colors"><span class="material-symbols-outlined text-secondary text-[18px]">location_on</span><span class="font-label font-bold text-xs truncate max-w-[110px]">Lower East Side, NYC</span><span class="material-symbols-outlined text-on-surface text-[16px]">expand_more</span></button><div class="flex items-center gap-1.5 shrink-0"><button class="relative w-10 h-10 flex items-center justify-center rounded-[4px] border-2 border-outline bg-surface-container-lowest hover:bg-surface-container transition-colors text-on-surface shadow-[2px_2px_0px_#1a1a1a]"><span class="material-symbols-outlined text-[22px]">notifications</span><span class="absolute top-2 right-2 w-2 h-2 rounded-[2px] bg-secondary border border-outline"></span></button><div class="w-10 h-10 flex items-center justify-center"><img alt="Profile" class="w-9 h-9 rounded-[4px] object-cover border-2 border-outline shadow-[2px_2px_0px_#1a1a1a]" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB8J0uuUn6nzFOFkARSdRICIBuSXslKcqfUyq_oxOAff0mnndy4rxc44lzWDXW1E8xhYHGCD_I3bWh22Oq_DYvnDBJx5MnvwOqIrUCZvhc5KEV2-CBKWbdgxzyHSPHdlMqUkxfouN7emu7akEBMmO4mlf48Jqa6ZYebPIgp2hQBRSKbz0pYXs99ypwU-PIawP5rPy7QUTgZ-is9rLoftc7wYGGL-44zajnVoznQ4A"/></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-28 bg-surface min-h-screen"><div class="flex flex-col w-full">
+<div class="relative w-full h-[560px] overflow-hidden border-b-2 border-outline">
+<div class="absolute inset-0 w-full h-full bg-cover bg-center" data-location="Lower East Side, New York" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuCuZLC8angEIrx5LeZQlKTp13yPKWP_rAwduGf9jue-1Jx-_weXDQXF0t2bXus75y0bNa-z3TGSPUjdtGkXr9wHWHzpat0-0gIYn1U25lYqn2oEbkW5g3CxnnkRpMarxBlpuL9cArqiLZhpzEuaoeDQJhvns6Ihe5J2NRohPBu9cTEAFfZ_ncITi8m_5bzZA2aap7ZAbNHOFRjxqK6FC7BQ_L7-bZ6u8Lw3loZu0g')"></div>
+<div class="absolute inset-0 bg-surface/20 pointer-events-none"></div>
+<svg class="absolute inset-0 w-full h-full pointer-events-none" fill="none" viewbox="0 0 400 560" xmlns="http://www.w3.org/2000/svg">
+<circle cx="200" cy="240" opacity="0.55" r="70" stroke="#1a1a1a" stroke-dasharray="6 6" stroke-width="2"></circle>
+<circle cx="200" cy="240" opacity="0.35" r="140" stroke="#1a1a1a" stroke-dasharray="10 6" stroke-width="2"></circle>
+<circle cx="200" cy="240" opacity="0.4" r="210" stroke="#0055ff" stroke-dasharray="4 8" stroke-width="1.5"></circle>
+<circle cx="200" cy="240" fill="#0055ff" r="10" stroke="#1a1a1a" stroke-width="2.5"></circle>
+<circle cx="200" cy="240" opacity="0.5" r="22" stroke="#0055ff" stroke-width="2">
+<animate attributename="r" dur="2s" from="12" repeatcount="indefinite" to="34"></animate>
+<animate attributename="opacity" dur="2s" from="0.7" repeatcount="indefinite" to="0"></animate>
+</circle>
+</svg>
+<div class="absolute top-3 left-0 right-0 z-20 flex flex-col gap-2 px-3">
+<div class="flex items-center gap-2 overflow-x-auto pb-1">
+<button class="filter-pill shrink-0 px-3 py-1.5 bg-primary-fixed text-on-primary-fixed border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] font-headline font-bold text-xs uppercase tracking-wide active:translate-y-0.5 transition-all" data-filter="500m">Within 500m</button>
+<button class="filter-pill shrink-0 px-3 py-1.5 bg-surface-container-lowest text-on-surface border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] font-headline font-bold text-xs uppercase tracking-wide active:translate-y-0.5 transition-all" data-filter="1mi">1 mi</button>
+<button class="filter-pill shrink-0 px-3 py-1.5 bg-surface-container-lowest text-on-surface border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] font-headline font-bold text-xs uppercase tracking-wide active:translate-y-0.5 transition-all" data-filter="walk">Walking Only</button>
+<button class="filter-pill shrink-0 px-3 py-1.5 bg-surface-container-lowest text-on-surface border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] font-headline font-bold text-xs uppercase tracking-wide active:translate-y-0.5 transition-all" data-filter="bike">Biking</button>
+</div>
+<div class="flex items-center justify-between">
+<div class="inline-flex items-center gap-2 px-2.5 py-1 bg-inverse-surface text-inverse-on-surface border-2 border-outline shadow-[2px_2px_0px_#1a1a1a]">
+<span class="w-2.5 h-2.5 bg-secondary border border-surface animate-pulse"></span>
+<span class="font-headline font-bold text-[11px] uppercase tracking-wider">HEATMAP: LIVE FLOW</span>
+</div>
+</div>
+</div>
+<button class="map-pin absolute top-[148px] left-[72px] z-10 flex flex-col items-center group focus:outline-none" data-pin="roller">
+<div class="px-2 py-0.5 mb-1 bg-primary-fixed text-on-primary-fixed border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] font-headline font-bold text-[10px] uppercase">42 HERE</div>
+<div class="w-10 h-10 bg-secondary text-on-primary border-2 border-outline shadow-[3px_3px_0px_#1a1a1a] flex items-center justify-center group-active:translate-y-0.5 transition-transform">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">roller_skating</span>
+</div>
+</button>
+<button class="map-pin absolute top-[195px] right-[88px] z-10 flex flex-col items-center group focus:outline-none" data-pin="vinyl">
+<div class="px-2 py-0.5 mb-1 bg-surface-container-lowest text-on-surface border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] font-headline font-bold text-[10px] uppercase">18 HERE</div>
+<div class="w-9 h-9 rounded-full bg-primary-fixed text-on-primary-fixed border-2 border-outline shadow-[3px_3px_0px_#1a1a1a] flex items-center justify-center group-active:translate-y-0.5 transition-transform">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">album</span>
+</div>
+</button>
+<button class="map-pin absolute top-[280px] left-[132px] z-10 flex flex-col items-center group focus:outline-none" data-pin="art">
+<div class="w-9 h-9 rotate-45 bg-tertiary text-on-tertiary border-2 border-outline shadow-[3px_3px_0px_#1a1a1a] flex items-center justify-center group-active:translate-y-0.5 transition-transform">
+<span class="material-symbols-outlined text-[18px] -rotate-45" style="font-variation-settings: 'FILL' 1;">palette</span>
+</div>
+</button>
+<div class="absolute right-3 top-28 z-20 flex flex-col gap-2">
+<button aria-label="Zoom in" class="w-10 h-10 bg-surface-container-lowest text-on-surface border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] flex items-center justify-center hover:bg-primary-fixed active:translate-y-0.5 transition-colors" id="btn-zoom-in">
+<span class="material-symbols-outlined text-[22px]">add</span>
+</button>
+<button aria-label="Zoom out" class="w-10 h-10 bg-surface-container-lowest text-on-surface border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] flex items-center justify-center hover:bg-primary-fixed active:translate-y-0.5 transition-colors" id="btn-zoom-out">
+<span class="material-symbols-outlined text-[22px]">remove</span>
+</button>
+<button aria-label="Recenter map" class="w-10 h-10 bg-primary-fixed text-on-primary-fixed border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] flex items-center justify-center hover:bg-secondary hover:text-on-primary active:translate-y-0.5 transition-colors" id="btn-recenter">
+<span class="material-symbols-outlined text-[20px]">my_location</span>
+</button>
+<button aria-label="Map layers" class="w-10 h-10 bg-surface-container-lowest text-on-surface border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] flex items-center justify-center hover:bg-primary-fixed active:translate-y-0.5 transition-colors" id="btn-layers">
+<span class="material-symbols-outlined text-[20px]">layers</span>
+</button>
+</div>
+<div class="absolute bottom-3 left-3 right-3 z-30 bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] p-3">
+<div class="flex items-start gap-3">
+<img class="w-20 h-20 object-cover border-2 border-outline shrink-0" data-alt="Energetic neon roller disco party inside an industrial Lower East Side warehouse, bold yellow and red Bauhaus-inspired geometric light projections on raw concrete walls, skaters in retro streetwear gliding under a glowing disco ball, high contrast editorial photography" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCxGGiPJZZRNSAJSqpa5T19Xi7Zd2N62NkiiN2piiV714y9TgAcu_O9Us6Jwlp1jAHBlamvos79MH9dCohZCgMqk5aLZkjSiFyj8nw_zo1NkiHjXZ7Svbi7WCh-40QnRooWB8Z4QQOsivoqahh6kKXY60tyTTq23lU4ZkCv2_uJMTbMrQX-OE9maa5hiXcPP9KR9S4tXFLztHv2XcB7JKtC4NKhI2B6gKtM6xdaTg"/>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="inline-block px-1.5 py-0.5 bg-secondary text-on-primary border border-outline font-headline font-bold text-[10px] uppercase tracking-wider" id="preview-badge">LIVE NOW • 42 GOING</span>
+<span class="font-headline font-bold text-xs text-tertiary uppercase" id="preview-distance">320m away</span>
+</div>
+<h2 class="font-headline font-bold text-lg leading-tight text-on-surface uppercase truncate" id="preview-title">Neon Disco Roller Jam</h2>
+<p class="font-body text-xs text-on-surface-variant truncate mt-0.5" id="preview-venue">Delancey Warehouse • DJ Kicks</p>
+</div>
+</div>
+<div class="grid grid-cols-5 gap-2 mt-3">
+<button class="col-span-3 py-2.5 px-3 bg-primary-fixed text-on-primary-fixed border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] font-headline font-bold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5 hover:bg-inverse-surface hover:text-inverse-on-surface active:translate-y-0.5 transition-colors">
+<span class="material-symbols-outlined text-[18px]">directions_walk</span>
+<span id="preview-cta">Navigate (4 min walk)</span>
+</button>
+<button class="col-span-2 py-2.5 px-3 bg-surface-container-lowest text-on-surface border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] font-headline font-bold text-xs uppercase tracking-wide flex items-center justify-center gap-1 hover:bg-surface-container active:translate-y-0.5 transition-colors">
+<span>Details</span>
+<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<script>
+  (function () {
+    const filterPills = document.querySelectorAll('.filter-pill');
+    filterPills.forEach((pill) => {
+      pill.addEventListener('click', () => {
+        filterPills.forEach((p) => {
+          p.classList.remove('bg-primary-fixed', 'text-on-primary-fixed');
+          p.classList.add('bg-surface-container-lowest', 'text-on-surface');
+        });
+        pill.classList.remove('bg-surface-container-lowest', 'text-on-surface');
+        pill.classList.add('bg-primary-fixed', 'text-on-primary-fixed');
+      });
+    });
+
+    const events = {
+      roller: {
+        badge: 'LIVE NOW • 42 GOING',
+        distance: '320m away',
+        title: 'Neon Disco Roller Jam',
+        venue: 'Delancey Warehouse • DJ Kicks',
+        cta: 'Navigate (4 min walk)'
+      },
+      vinyl: {
+        badge: 'STARTING • 18 GOING',
+        distance: '540m away',
+        title: 'Rooftop Vinyl Swap',
+        venue: 'Orchard St Loft • Analog Club',
+        cta: 'Navigate (7 min walk)'
+      },
+      art: {
+        badge: 'OPEN • 29 GOING',
+        distance: '410m away',
+        title: 'Bauhaus Poster Print Lab',
+        venue: 'Rivington Studio • Live Ink',
+        cta: 'Navigate (5 min walk)'
+      }
+    };
+
+    const pins = document.querySelectorAll('.map-pin');
+    pins.forEach((pin) => {
+      pin.addEventListener('click', () => {
+        const key = pin.getAttribute('data-pin');
+        const data = events[key];
+        if (!data) return;
+        document.getElementById('preview-badge').textContent = data.badge;
+        document.getElementById('preview-distance').textContent = data.distance;
+        document.getElementById('preview-title').textContent = data.title;
+        document.getElementById('preview-venue').textContent = data.venue;
+        document.getElementById('preview-cta').textContent = data.cta;
+      });
+    });
+  })();
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe pointer-events-none" data-active-classes="text-primary font-bold"><div class="px-4 pb-2"><div class="pointer-events-auto h-16 bg-surface-container-lowest border-2 border-outline shadow-[4px_4px_0px_#1a1a1a] rounded-[4px] flex items-center justify-around px-1"><a class="flex flex-col items-center justify-center w-14 h-12 rounded-[4px] text-on-surface-variant hover:text-on-surface transition-all" data-path="discover" href="#"><span class="material-symbols-outlined text-[24px]">explore</span><span class="font-label text-[10px] font-bold mt-0.5">Discover</span></a><a class="flex flex-col items-center justify-center w-14 h-12 rounded-[4px] text-on-surface-variant hover:text-on-surface transition-all" data-path="live-map" href="#"><span class="material-symbols-outlined text-[24px]">fmd_good</span><span class="font-label text-[10px] font-bold mt-0.5">Live Map</span></a><a class="flex items-center justify-center w-12 h-12 rounded-[4px] bg-secondary text-on-primary border-2 border-outline shadow-[2px_2px_0px_#1a1a1a] active:translate-y-0.5 transition-all" data-path="create-event" href="#"><span class="material-symbols-outlined text-[26px]">add</span></a><a class="flex flex-col items-center justify-center w-14 h-12 rounded-[4px] text-on-surface-variant hover:text-on-surface transition-all" data-path="hype-radar" href="#"><span class="material-symbols-outlined text-[24px]">local_fire_department</span><span class="font-label text-[10px] font-bold mt-0.5">Hype</span></a><a class="flex flex-col items-center justify-center w-14 h-12 rounded-[4px] text-on-surface-variant hover:text-on-surface transition-all" data-path="profile-activity" href="#"><span class="material-symbols-outlined text-[24px]">person</span><span class="font-label text-[10px] font-bold mt-0.5">Profile</span></a></div></div></nav></body></html>
