@@ -65,7 +65,10 @@ com.nearmeet   (versionCode 1, versionName 1.0)
 - feature-graphic-1024x500.png  (1024×500)
 
 ## 9. Screenshots
-2–8 phone screenshots taken on a real phone (Discover, Live Radar, Meetup page, Create, Hype Radar, Inbox).
+6 phone screenshots in `screenshots/`, 1080×1920 (9:16), upload in this order:
+01-discover, 02-live-radar, 03-meetup-page, 04-hype-radar, 05-create, 06-report-block.
+(The raw phone captures were 1080×~2260, which breaks Play's "long side ≤ 2× short side" rule,
+so each is scaled to 1920 tall and centred on the app's background colour.)
 
 ## 10. Privacy policy URL
 https://nearmeet-9882b.web.app/privacy
